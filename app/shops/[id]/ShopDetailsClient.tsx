@@ -221,7 +221,7 @@ export default function ShopDetailsClient({ shopId }: ShopDetailsClientProps) {
                     <h3 className="font-bold text-zinc-900 dark:text-white uppercase tracking-wider text-[11px]">
                       Location Address
                     </h3>
-                    <p className="flex items-start gap-2.5">
+                    <p className="flex items-center gap-2.5">
                       <i className="ri-map-pin-2-line text-lg text-zinc-400 mt-0.5"></i>
                       <span>
                         {shop.address ? `${shop.address}, ` : ""}

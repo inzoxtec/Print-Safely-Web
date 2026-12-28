@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Firebase Admin key files and local emulator logs
+*adminsdk*.json
+*service-account*.json
+serviceAccountKey.json
+*-debug.log

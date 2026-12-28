@@ -110,7 +110,7 @@ export default function PrivacyPage() {
               Information We Collect & Local Storage
             </h2>
             <p>
-              We do not track document content, build user profiles, or sell telemetry data. We utilize local browser storage (`localStorage`) only for:
+              We do not track document content, build user profiles, or sell telemetry data. We use browser storage for features including the following.
             </p>
             <ul className="list-disc list-inside space-y-1.5 pl-2 text-zinc-600 dark:text-zinc-400 text-xs">
               <li><strong>Theme Preference:</strong> Saving your preference for Light Mode or Dark Mode (`theme`).</li>
@@ -126,9 +126,14 @@ export default function PrivacyPage() {
               Third-Party Infrastructure & Extensions
             </h2>
             <p>
-              SafelyPrint integrates with minimal, audited cloud infrastructure:
+              SafelyPrint uses the following services and integrations.
             </p>
             <ul className="list-disc list-inside space-y-1.5 pl-2 text-zinc-600 dark:text-zinc-400 text-xs">
+              <li>
+                <strong>Google AdSense</strong> may display ads on free PDF tool pages. Google and its partners may use cookies, IP addresses and device information to serve and measure ads, including personalized ads based on visits to this and other websites. Learn about{" "}
+                <a className="underline" href="https://policies.google.com/technologies/partner-sites">Google’s use of data</a> or manage personalization in{" "}
+                <a className="underline" href="https://myadcenter.google.com/">My Ad Center</a>.
+              </li>
               <li><strong>Google Firebase Cloud Storage:</strong> Used exclusively to host short-lived encrypted print payloads with self-destructing lifecycles.</li>
               <li><strong>SafelyPrint Chrome Extension:</strong> Interfaces directly with Windows hardware printers (`win32print`) without saving spool copies to local disk.</li>
             </ul>

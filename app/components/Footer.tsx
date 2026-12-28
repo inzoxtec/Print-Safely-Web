@@ -42,6 +42,8 @@ export default function Footer() {
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white mb-3">Privacy & Trust</h4>
             <ul className="space-y-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <li><Link href="/pricing" className="hover:text-blue-600">Pricing</Link></li>
+              <li><Link href="/rewards" className="hover:text-blue-600">Rewards</Link></li>
               <li><Link href="/privacy" className="hover:text-blue-600 dark:hover:text-blue-400 transition">Privacy Policy</Link></li>
               <li><Link href="/terms" className="hover:text-blue-600 dark:hover:text-blue-400 transition">Terms of Service</Link></li>
               <li><Link href="/security" className="hover:text-blue-600 dark:hover:text-blue-400 transition">Security Rules</Link></li>

@@ -11,10 +11,13 @@ import {
   GoogleAuthProvider,
   signInWithPopup
 } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 
+import { useServerPlans, allowance, type Access } from "@/lib/plans";
+
 interface AuthContextType {
+  usage: ReturnType<typeof allowance>;
   user: User | null;
   isPremium: boolean;
   loading: boolean;
@@ -28,33 +31,37 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [isPremium, setIsPremium] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [access,setAccess] = useState<Access>({});
+  const [now,setNow] = useState(Date.now);
+  const [loading,setLoading] = useState(true);
+  const usage = allowance(access,now);
+  const [legacyPremium,setLegacyPremium]=useState(false);
+  const isPremium = useServerPlans ? usage.plan !== "free" : legacyPremium;
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      if (currentUser) {
-        try {
-          const userSnap = await getDoc(doc(db, "users", currentUser.uid));
-          if (userSnap.exists()) {
-            const data = userSnap.data();
-            setIsPremium(Boolean(data.isPremium || data.plan === "premium" || data.plan === "pro"));
-          } else {
-            setIsPremium(false);
-          }
-        } catch (err) {
-          console.warn("Failed to fetch user plan status:", err);
-          setIsPremium(false);
-        }
-      } else {
-        setIsPremium(false);
-      }
-      setLoading(false);
-    });
+    const timer = setTimeout(()=>setNow(Date.now()),Math.max(1,Math.min(usage.reset-Date.now()+5,2147483647)));
+    return ()=>clearTimeout(timer);
+  },[usage.reset,now]);
 
-    return () => unsubscribe();
-  }, []);
+  useEffect(()=>{
+    let stop: (()=>void) | undefined;
+    const unsubscribe = onAuthStateChanged(auth,currentUser=>{
+      stop?.();
+      setUser(currentUser);
+      setAccess({});
+      setLegacyPremium(false);
+      setLoading(!!currentUser);
+      if (!currentUser) return;
+      stop = onSnapshot(doc(db,useServerPlans ? "memberships" : "users",currentUser.uid),snap=>{
+        setNow(Date.now());
+        const data=snap.data() ?? {};
+        if (useServerPlans) setAccess(data);
+        else setLegacyPremium(Boolean(data.isPremium || ["premium","starter","pro","advanced"].includes(data.plan)));
+        setLoading(false);
+      },()=>setLoading(false));
+    });
+    return ()=>{stop?.();unsubscribe()};
+  },[]);
 
   const logout = async () => {
     await signOut(auth);
@@ -83,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider value={{ 
       user,
       isPremium,
+      usage,
       loading, 
       logout, 
       sendResetEmail, 

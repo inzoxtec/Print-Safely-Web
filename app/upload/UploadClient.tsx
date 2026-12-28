@@ -3,8 +3,10 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { collection, doc, setDoc, query, where, getDocs, deleteDoc, getDoc } from "firebase/firestore";
+import { collection, doc, setDoc, query, where, getDocs, deleteDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { membership } from "@/lib/membership";
+import { plans, useServerPlans } from "@/lib/plans";
 import { useAuth } from "@/context/AuthContext";
 import { compressImage, encryptFile, chunkString } from "@/lib/crypto";
 import Link from "next/link";
@@ -21,37 +23,14 @@ interface UploadedFileMetadata {
 }
 
 export default function UploadClient() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, usage, isPremium, loading: authLoading } = useAuth();
   const router = useRouter();
 
-  // Premium Status (Synced from Firestore)
-  const [isPremium, setIsPremium] = useState(false);
-  const maxFiles = isPremium ? 20 : 5;
+  const maxFiles = useServerPlans ? usage.files : isPremium ? 20 : 5;
 
   // File lists state
   const [files, setFiles] = useState<File[]>([]);
   const [dragActive, setDragActive] = useState(false);
-
-  // 1. Sync premium status from Firestore users collection
-  useEffect(() => {
-    if (!user) return;
-    const fetchUserPlan = async () => {
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          const activePlans = ["premium", "starter", "pro", "advanced"];
-          if (activePlans.includes(userData.plan)) {
-            setIsPremium(true);
-          }
-        }
-      } catch (err) {
-        console.warn("Failed to read user plan:", err);
-      }
-    };
-    fetchUserPlan();
-  }, [user]);
 
   // 2. Load forwarded files from IndexedDB (Bypasses the 5MB sessionStorage quota limit!)
   useEffect(() => {
@@ -263,6 +242,9 @@ export default function UploadClient() {
     }
 
     setError("");
+    if (usePin && !/^\d{4,6}$/.test(pinCode)) return setError("Enter a 4 to 6 digit PIN.");
+    if (files.length > maxFiles) return setError("Too many files for your current plan.");
+    if (useServerPlans && !usage.available) return setError("No links left. Your next reset is " + new Date(usage.reset).toLocaleString());
     setUploading(true);
     setProgress(0);
 
@@ -270,6 +252,10 @@ export default function UploadClient() {
     const docId = doc(collection(db, "documents")).id;
 
     try {
+      if (useServerPlans) {
+        const {usage: verified} = await membership(user,"status");
+        if (!verified.available || files.length > verified.files) throw new Error("Check your remaining links and file limit.");
+      }
       // Step 1: Client-side Image compression for files > 1.5MB
       const processedFilesBlobs: Blob[] = [];
 
@@ -323,24 +309,21 @@ export default function UploadClient() {
         });
       }
 
-      // Calculate expiration date
-      const expiresAt = new Date();
-      expiresAt.setMinutes(expiresAt.getMinutes() + Math.round(parseFloat(expirationHours) * 60));
-
-      // Save complete metadata document to Firestore root collection
-      const docRef = doc(db, "documents", docId);
-      await setDoc(docRef, {
-        docId: docId,
-        ownerUid: user.uid,
-        files: filesMetadataArray,
-        createdAt: new Date(),
-        expiresAt: expiresAt,
-        printLimit: printLimit,
-        printCount: 0,
-        pinCode: usePin && pinCode ? pinCode : null,
-        blurEnabled: useBlur, // Save the blur preference
-        status: "active",
-      });
+      const pin = usePin ? pinCode : null;
+      if (useServerPlans) {
+        await membership(user,"publish",{
+          id:docId, files:filesMetadataArray, hours:Number(expirationHours),
+          printLimit, pin, blur:useBlur,
+        });
+      } else {
+        // Preserve the shared app's existing document structure and timestamp types.
+        const createdAt = new Date();
+        const expiresAt = new Date(createdAt.getTime()+Math.round(Number(expirationHours)*60)*60000);
+        await setDoc(doc(db,"documents",docId),{
+          docId,ownerUid:user.uid,files:filesMetadataArray,createdAt,expiresAt,
+          printLimit,printCount:0,pinCode:pin,blurEnabled:useBlur,status:"active",
+        });
+      }
 
       setProgress(100);
       const shareLink = `${window.location.origin}/p/${docId}`;
@@ -348,7 +331,7 @@ export default function UploadClient() {
       setUploading(false);
     } catch (err: any) {
       console.error("Upload failure: ", err);
-      setError("An error occurred during secure link generation. Please try again.");
+      setError(err instanceof Error ? err.message : "Could not create a link. Please try again.");
       setUploading(false);
       setOptimizing(false);
     }
@@ -401,20 +384,9 @@ export default function UploadClient() {
           ]}
         />
         
-        {/* Toggle Flag Box for Testing */}
-        <div className="flex items-center justify-between p-3 bg-zinc-100 dark:bg-zinc-950 rounded-xl border border-zinc-200/40 dark:border-zinc-800/30 text-xs">
-          <span className="font-semibold text-zinc-600 dark:text-zinc-400">Account Type (Testing):</span>
-          <button 
-            type="button"
-            onClick={() => { resetForm(); setIsPremium(!isPremium); }}
-            className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer ${
-              isPremium 
-                ? "bg-amber-500 text-white shadow-md shadow-amber-500/10" 
-                : "bg-blue-600 text-white"
-            }`}
-          >
-            {isPremium ? "💎 Premium (Max 20 Files)" : "🆓 Free (Max 5 Files)"}
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 p-3 text-sm dark:bg-blue-950">
+          <span>{useServerPlans ? plans[usage.plan].name : isPremium ? "Premium" : "Free"} · {maxFiles} documents per link{useServerPlans && " · "+usage.available+" links left"}</span>
+          <Link className="font-bold text-blue-600 dark:text-blue-300" href="/pricing">View plans</Link>
         </div>
 
         {/* Header */}
@@ -434,57 +406,10 @@ export default function UploadClient() {
           </div>
         )}
 
-        {/* Beautified Upgrade Banner */}
         {showUpgradePrompt && (
-          <div className="bg-gradient-to-r from-amber-500/10 to-orange-500/10 border border-amber-500/20 dark:border-amber-500/30 p-5 rounded-2xl space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
-            <div className="flex gap-3 items-start">
-              <span className="text-2xl mt-0.5">🚀</span>
-              <div>
-                <p className="text-sm font-bold text-zinc-900 dark:text-white leading-tight">
-                  Upload Limit Reached (Max 5 Documents)
-                </p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                  Free links are capped at 5 documents. Choose a payment option below to increase your file limit to 20 files instantly.
-                </p>
-              </div>
-            </div>
-
-            {/* Microtransaction & Subscription cards */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div className="bg-white/40 dark:bg-zinc-950/40 p-2.5 rounded-xl border border-amber-500/10 text-center">
-                <span className="text-[9px] uppercase font-extrabold text-amber-500 tracking-wider block">One-Time Pass</span>
-                <span className="text-lg font-black text-zinc-900 dark:text-white mt-0.5 block">₹9</span>
-                <span className="text-[9px] text-zinc-500 block leading-tight mt-0.5">Unlock 20 files for this link</span>
-              </div>
-              <div className="bg-white/40 dark:bg-zinc-950/40 p-2.5 rounded-xl border border-amber-500/10 text-center">
-                <span className="text-[9px] uppercase font-extrabold text-blue-500 tracking-wider block">Premium Monthly</span>
-                <span className="text-lg font-black text-zinc-900 dark:text-white mt-0.5 block">₹99<span className="text-[10px] font-normal text-zinc-500">/mo</span></span>
-                <span className="text-[9px] text-zinc-500 block leading-tight mt-0.5">Unlimited links & pro PDF tools</span>
-              </div>
-            </div>
-
-            <div className="flex gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => alert("UPI Payment gateway will integrate here: Top-up ₹9")}
-                className="flex-1 px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer text-center"
-              >
-                ₹9 Quick Top-Up
-              </button>
-              <Link 
-                href="/pricing"
-                className="flex-1 px-3 py-2 bg-blue-600 hover:bg-blue-750 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer text-center"
-              >
-                View Plans (from ₹99)
-              </Link>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowUpgradePrompt(false)}
-              className="w-full py-1 text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 hover:underline cursor-pointer text-center"
-            >
-              Cancel & keep 5 files
-            </button>
+          <div role="alert" className="rounded-xl bg-blue-50 p-4 text-sm dark:bg-blue-950">
+            This plan allows {maxFiles} documents per link. Select fewer files or{" "}
+            <Link href="/pricing" className="font-bold underline">compare passes and plans</Link>.
           </div>
         )}
 

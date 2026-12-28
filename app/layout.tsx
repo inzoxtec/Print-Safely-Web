@@ -4,7 +4,7 @@ import { Outfit } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import NextTopLoader from "nextjs-toploader";
-import GoogleAdScript from "@/app/components/GoogleAdScript";
+import { ADS_CONFIG } from "@/lib/config/ads";
 
 const outfit = Outfit({
   variable: "--font-outfit",
@@ -13,7 +13,8 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://printsafely.app"),
+  metadataBase: new URL("https://safelyprint.com"),
+  other: { "google-adsense-account": ADS_CONFIG.client },
   title: {
     template: "%s | SafelyPrint",
     default: "SafelyPrint - Secure Print Link & PDF Toolbox",
@@ -54,7 +55,6 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-300">
         <NextTopLoader color="#3b82f6" height={3} showSpinner={false} />
         <AuthProvider>
-          <GoogleAdScript />
           {children}
         </AuthProvider>
       </body>
