@@ -221,7 +221,7 @@ export default function ShopDetailsClient({ shopId }: ShopDetailsClientProps) {
                     <h3 className="font-bold text-zinc-900 dark:text-white uppercase tracking-wider text-[11px]">
                       Location Address
                     </h3>
-                    <p className="flex items-start gap-2.5">
+                    <p className="flex items-center gap-2.5">
                       <i className="ri-map-pin-2-line text-lg text-zinc-400 mt-0.5"></i>
                       <span>
                         {shop.address ? `${shop.address}, ` : ""}
@@ -288,11 +288,11 @@ export default function ShopDetailsClient({ shopId }: ShopDetailsClientProps) {
               {/* Secure Share Banner for Customers */}
               <div className="bg-gradient-to-r from-blue-900 to-indigo-900 text-white rounded-3xl p-6 md:p-8 space-y-3 shadow-xl">
                 <span className="bg-emerald-500/20 text-emerald-200 text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full border border-emerald-400/30">
-                  🔒 Privacy Guarantee
+                  🔒 Private sharing
                 </span>
                 <h3 className="text-xl font-bold">Print Documents Privately at {shop.shopName}</h3>
                 <p className="text-xs text-blue-100 max-w-xl leading-relaxed">
-                  Generate a pin-protected self-destructing print link before visiting this shop. Your document auto-deletes immediately after physical printing.
+                  Choose a link expiry and send the six-digit PIN separately. Use a shop you trust with your document.
                 </p>
                 <div className="pt-2">
                   <Link
@@ -318,7 +318,7 @@ export default function ShopDetailsClient({ shopId }: ShopDetailsClientProps) {
               <i className="ri-shield-keyhole-line text-emerald-500 text-2xl"></i>
               <p className="font-bold">🔒 Secure Print Links</p>
               <p className="text-[12px] leading-relaxed">
-                Generate pin-protected self-destructing print links before visiting any shop.
+                Create a PIN-protected link with an expiry before visiting the shop.
               </p>
               <Link href="/upload" className="text-[12px] text-blue-500 hover:underline block pt-2 font-bold">
                 Create Link &rarr;

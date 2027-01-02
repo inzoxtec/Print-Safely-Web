@@ -48,7 +48,7 @@ export default function BreadcrumbSchema({
       {/* JSON-LD Microdata for Search Engine Crawlers */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g,"\\u003c") }}
       />
 
       {/* Visual UI Breadcrumb Navigation for Website Visitors */}

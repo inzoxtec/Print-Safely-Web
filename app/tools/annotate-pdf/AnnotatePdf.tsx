@@ -4,8 +4,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import ToolLayout from "@/app/components/ToolLayout";
 
 type AnnotationTool = "select" | "pen" | "highlight" | "text" | "eraser";
@@ -39,7 +37,6 @@ interface HistoryItem {
 export default function AnnotatePdf() {
   const { user } = useAuth();
   const [file, setFile] = useState<File | null>(null);
-  const [isPremium, setIsPremium] = useState(false);
 
   // Layout & Workspace States
   const [activeTool, setActiveTool] = useState<AnnotationTool>("select");
@@ -76,28 +73,6 @@ export default function AnnotatePdf() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const canvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
   const isDrawing = useRef(false);
-
-  // Sync plan status from Firestore
-  useEffect(() => {
-    if (user) {
-      const fetchUserData = async () => {
-        try {
-          const userRef = doc(db, "users", user.uid);
-          const userSnap = await getDoc(userRef);
-          if (userSnap.exists()) {
-            const userData = userSnap.data();
-            const activePlans = ["premium", "starter", "pro", "advanced"];
-            if (activePlans.includes(userData.plan)) {
-              setIsPremium(true);
-            }
-          }
-        } catch (err) {
-          console.warn(err);
-        }
-      };
-      fetchUserData();
-    }
-  }, [user]);
 
   // Bind shortcuts (Ctrl+Z & Escape for Fullscreen)
   useEffect(() => {
@@ -188,7 +163,7 @@ export default function AnnotatePdf() {
       const activePdfJs = await loadPdfjs();
       setProgressMsg("Rendering document pages...");
       const arrayBuffer = await selectedFile.arrayBuffer();
-      const loadingTask = activePdfJs.getDocument({ data: arrayBuffer });
+      const loadingTask = activePdfJs.getDocument({ data: arrayBuffer, isEvalSupported: false });
       const pdf = await loadingTask.promise;
       const pagesCount = pdf.numPages;
       const pagesData: PageImage[] = [];
@@ -636,30 +611,9 @@ export default function AnnotatePdf() {
     const name = `Annotated_${file?.name}`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Annotate PDF Online Free - Draw, Highlight & Write Comments | SafelyPrint",
-    description: "Annotate your PDF documents online for free with 100% browser privacy.",
+    description: "Annotate your PDF documents online for free.",
     url: "https://printsafely.app/tools/annotate-pdf",
     type: "website",
     siteName: "SafelyPrint",

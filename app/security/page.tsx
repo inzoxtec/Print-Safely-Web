@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Security Rules & Infrastructure Architecture | SafelyPrint",
-    description: "Explore SafelyPrint's security architecture: WebAssembly client-side sandbox, AES-256 GCM encryption, and anti-download canvas protection.",
+    description: "Learn how encryption, a separate PIN and link expiry work, and what can remain on a print shop computer.",
     url: "https://printsafely.app/security",
     type: "website",
     siteName: "SafelyPrint",
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Security Rules | SafelyPrint",
-    description: "Zero-Knowledge client-side architecture and hardware print isolation rules.",
+    description: "How encryption, session limits and printer access work.",
   },
 };
 
@@ -76,10 +76,10 @@ export default function SecurityPage() {
 
           <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl space-y-2 shadow-sm">
             <div className="flex items-center gap-2 font-bold text-zinc-900 dark:text-white text-base">
-              <i className="ri-forbid-2-line text-red-500 text-xl"></i> Anti-Save & Anti-Download Safeguards
+              <i className="ri-forbid-2-line text-red-500 text-xl"></i> Viewer safeguards
             </div>
             <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-              Recipient view pages render in secure canvas sandboxes with disabled context menus, disabled download triggers, and anti-save barriers.
+              The print viewer limits casual saving. It cannot prevent screenshots or copying on the recipient device.
             </p>
           </div>
 
@@ -88,7 +88,7 @@ export default function SecurityPage() {
               <i className="ri-printer-cloud-line text-emerald-500 text-xl"></i> Native Hardware Spooling
             </div>
             <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-              The SafelyPrint Chrome Extension interfaces with Windows native `win32print` hardware directly, bypassing shop computer file saving.
+              The optional extension sends decrypted files to a local print helper.
             </p>
           </div>
         </div>
@@ -100,15 +100,15 @@ export default function SecurityPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white text-xs font-black">1</span>
-              Zero-Knowledge Storage Architecture
+              How website links protect files
             </h2>
             <p>
-              SafelyPrint does not store unencrypted document data, user passwords, or file contents on remote servers. When creating a secure print link:
+              These protections apply to new website links. Older links and other clients may use different storage methods.
             </p>
             <ul className="list-disc list-inside space-y-1.5 pl-2 text-zinc-600 dark:text-zinc-400 text-xs">
               <li>Documents are chunked into encrypted base64 fragments before transmission.</li>
-              <li>Secret key strings are appended to the URL hash fragment (`#key=...`) which is never transmitted to the web server in HTTP requests.</li>
-              <li>Database administrators cannot decrypt or view your stored document payloads.</li>
+              <li>The website stores the package key in the link fragment. The browser uses it locally to open the files.</li>
+              <li>Protect the full link and QR code. Both contain the key needed to decrypt the website package. Send the six-digit PIN separately.</li>
             </ul>
           </section>
 
@@ -116,15 +116,15 @@ export default function SecurityPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white text-xs font-black">2</span>
-              Hardware Printer Isolation & Anti-Leak Safeguards
+              Printing on a shared device
             </h2>
             <p>
               SafelyPrint technical safeguards are engineered to protect sensitive documents (such as bank statements, government IDs, tax filings, or legal agreements) during printing:
             </p>
             <ul className="list-disc list-inside space-y-1.5 pl-2 text-zinc-600 dark:text-zinc-400 text-xs">
               <li><strong>Direct Spooling:</strong> Native Messaging bridges web pages directly to Windows physical printer spools (`DEVMODE` paper size, margins, orientation).</li>
-              <li><strong>Zero Spool Copies:</strong> No intermediate `.pdf` or `.tmp` files are left in the shop machine&apos;s Downloads folder.</li>
-              <li><strong>Self-Destruct Trigger:</strong> Once a print command completes or the view count reaches zero, the Firestore payload is automatically purged.</li>
+              <li>Temporary files and printer queues can retain data. Choose a trusted shop.</li>
+              <li>Expiration and revocation stop access to the service. Server cleanup may take longer and cannot erase copies on recipient devices.</li>
             </ul>
           </section>
 

@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Protect PDF Online Free - Add Password Encryption | SafelyPrint",
-    description: "Encrypt your PDF documents with custom passwords online for free with 100% browser privacy.",
+    description: "Encrypt your PDF documents with custom passwords online for free.",
     url: "https://printsafely.app/tools/protect",
     type: "website",
     siteName: "SafelyPrint",

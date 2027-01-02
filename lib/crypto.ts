@@ -4,11 +4,13 @@
 // 1. IMAGE COMPRESSION UTILITY (Client-Side)
 // ==========================================
 export async function compressImage(file: File): Promise<Blob> {
-  return new Promise((resolve) => {
+  return new Promise((resolve,reject) => {
     const reader = new FileReader();
+    reader.onerror=()=>reject(Error("Could not read the image."));
     reader.readAsDataURL(file);
     reader.onload = (event) => {
       const img = new Image();
+      img.onerror=()=>reject(Error("Could not decode the image."));
       img.src = event.target?.result as string;
       img.onload = () => {
         const canvas = document.createElement("canvas");
@@ -71,7 +73,7 @@ export async function encryptFile(
   }
   const encryptedDataStr = window.btoa(binary);
 
-  // 6. Export the AES Key to Base64 format for storing in Firestore
+  // 6. Export the AES Key to Base64 format for the encrypted file manifest
   const exportedRawKey = await window.crypto.subtle.exportKey("raw", key);
   const exportedRawBytes = new Uint8Array(exportedRawKey);
   let keyBinary = "";
@@ -106,12 +108,11 @@ export function chunkString(str: string, chunkSize = 900 * 1024): string[] {
 // ==========================================
 // 4. DECRYPTION HELPER (Reconstructs original file)
 // ==========================================
-export async function decryptFile(
+export async function decryptBytes(
   encryptedDataStr: string,
   keyString: string,
-  ivString: string,
-  fileType: string
-): Promise<string> {
+  ivString: string
+): Promise<ArrayBuffer> {
   // 1. Import the AES-GCM Key from Base64 string
   const keyBinary = window.atob(keyString);
   const keyBytes = new Uint8Array(keyBinary.length);
@@ -148,6 +149,11 @@ export async function decryptFile(
   );
 
   // 5. Convert decrypted buffer back into a local browser URL blob
+  return decryptedBuffer;
+}
+
+export async function decryptFile(data:string,key:string,iv:string,fileType:string){
+  const decryptedBuffer=await decryptBytes(data,key,iv);
   const decryptedBlob = new Blob([decryptedBuffer], { type: fileType });
   return URL.createObjectURL(decryptedBlob);
 }

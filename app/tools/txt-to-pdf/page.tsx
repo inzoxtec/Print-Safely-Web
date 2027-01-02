@@ -3,14 +3,14 @@ import TxtToPdf from "./TxtToPdf";
 
 export const metadata: Metadata = {
   title: "Convert Text & Markdown to PDF Online Free | SafelyPrint",
-  description: "Convert your plain text (.txt) and Markdown (.md) documents into standard styled PDF files directly in your browser online for free with 100% privacy.",
+  description: "Convert your plain text (.txt) and Markdown (.md) documents into standard styled PDF files directly in your browser online for free.",
   keywords: ["convert txt to pdf", "convert markdown to pdf", "txt to pdf offline", "md to pdf local", "secure txt converter"],
   alternates: {
     canonical: "https://printsafely.app/tools/txt-to-pdf",
   },
   openGraph: {
     title: "Convert Text & Markdown to PDF Online Free | SafelyPrint",
-    description: "Convert plain text and Markdown files to clean PDF documents online for free with 100% browser privacy.",
+    description: "Convert plain text and Markdown files to clean PDF documents online for free.",
     url: "https://printsafely.app/tools/txt-to-pdf",
     type: "website",
     siteName: "SafelyPrint",

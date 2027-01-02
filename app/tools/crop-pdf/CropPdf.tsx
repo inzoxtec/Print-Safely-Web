@@ -74,30 +74,9 @@ export default function CropPdf() {
     const name = `${file?.name?.split(".")[0]}_cropped.pdf`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";
@@ -123,7 +102,7 @@ export default function CropPdf() {
           <i className="ri-crop-line text-blue-600 dark:text-blue-500"></i> Crop & Trim PDF Margins
         </h1>
         <p className="text-sm text-zinc-700 dark:text-zinc-400">
-          Trim extra whitespace margins off PDF pages before printing or sharing 100% locally in your browser.
+          Trim extra whitespace margins off PDF pages before printing or sharing locally in your browser.
         </p>
       </div>
 
@@ -266,17 +245,17 @@ export default function CropPdf() {
         ]}
         features={[
           { icon: "⚡", title: "Instant In-Browser", desc: "Modifies PDF crop box metadata in milliseconds." },
-          { icon: "🔒", title: "100% Private", desc: "Your PDF pages are trimmed on your device without server uploads." },
+          { icon: "🔒", title: "Local processing", desc: "Your PDF pages are trimmed on your device without server uploads." },
           { icon: "✂️", title: "Clean Margins", desc: "Eliminates empty white space for easier printing and document reading." }
         ]}
         faqs={[
           { question: "Is cropping PDF margins reversible?", answer: "Yes, SafelyPrint updates page crop bounds without deleting original content structure." },
-          { question: "Does cropping upload my document to a server?", answer: "No, all cropping takes place 100% in your browser." }
+          { question: "Does cropping upload my document to a server?", answer: "No, all cropping takes place in your browser." }
         ]}
       />
       <ToolSeoSchema
         name="Crop PDF Online Free"
-        description="Trim extra whitespace margins off PDF pages before printing or sharing 100% locally in your web browser."
+        description="Trim extra whitespace margins off PDF pages before printing or sharing locally in your web browser."
         url="https://printsafely.app/tools/crop-pdf"
         steps={[
           "Select a PDF document to crop.",
@@ -285,7 +264,7 @@ export default function CropPdf() {
         ]}
         faqs={[
           { question: "Is cropping PDF margins reversible?", answer: "Yes, SafelyPrint updates page crop bounds without deleting original content structure." },
-          { question: "Does cropping upload my document to a server?", answer: "No, all cropping takes place 100% in your browser." }
+          { question: "Does cropping upload my document to a server?", answer: "No, all cropping takes place in your browser." }
         ]}
       />
     </ToolLayout>

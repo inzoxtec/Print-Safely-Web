@@ -128,30 +128,9 @@ export default function MergePdf() {
     const name = "Merged_Document.pdf";
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: mergedBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(mergedBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";
@@ -325,7 +304,7 @@ export default function MergePdf() {
 
       <ToolSeoSection
         title="Merge PDF Online Free - Combine PDF Files Privately"
-        subtitle="Combine multiple PDF documents into a single organized file online for free. Drag and drop to reorder pages with 100% client-side privacy."
+        subtitle="Combine multiple PDF documents into a single organized file online for free. Drag and drop to reorder pages."
         steps={[
           { title: "Select PDF Files", desc: "Choose two or more PDF files from your computer or mobile device." },
           { title: "Arrange Order", desc: "Drag and drop thumbnails to combine pages in your exact preferred sequence." },
@@ -333,7 +312,7 @@ export default function MergePdf() {
         ]}
         features={[
           { icon: "⚡", title: "Instant & Local", desc: "Merging is performed locally in your browser with zero upload delay." },
-          { icon: "🔒", title: "100% Confidential", desc: "Your PDF files are never uploaded to any remote server or cloud database." },
+          { icon: "🔒", title: "Local processing", desc: "Merging runs in your browser. Print sharing is optional." },
           { icon: "📑", title: "Unlimited Pages", desc: "Combine multiple PDF documents together without page count restrictions." }
         ]}
         faqs={[
@@ -344,7 +323,7 @@ export default function MergePdf() {
       />
       <ToolSeoSchema
         name="Merge PDF Online Free"
-        description="Combine multiple PDF files into a single document locally in your browser. No server uploads, keeping your documents 100% private."
+        description="Combine multiple PDF files into a single document locally in your browser. Merging runs in your browser."
         url="https://printsafely.app/tools/merge-pdf"
         steps={[
           "Upload two or more PDF documents into the merge tool sandbox.",

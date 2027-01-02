@@ -64,10 +64,14 @@ export default function ShopsClient() {
       setFirestoreError(null);
       try {
         const shopsRef = collection(db, "shops");
-        const querySnapshot = await getDocs(shopsRef);
+        const [querySnapshot,settings]=await Promise.all([getDocs(shopsRef),fetch("/api/site?view=directory",{cache:"no-store"})]);
+        if(!settings.ok)throw new Error("Could not load the shop directory. Please retry.");
+        const placements=new Map<string,string>(await settings.json());
         const fetchedShops: ShopItem[] = [];
 
         querySnapshot.forEach((docSnap) => {
+          const placement=placements.get(docSnap.id);
+          if(placement==="Hidden")return;
           const data = docSnap.data();
           const shopName = data.shopName || "Print Shop";
           const city = data.city || "";
@@ -85,7 +89,7 @@ export default function ShopsClient() {
             phone: data.phone || "",
             operatingHours: data.operatingHours || "Mon-Sat: 9:00 AM - 7:00 PM",
             services: data.services || ["B&W Printing", "Color Printing", "Scanning"],
-            isSponsored: data.isSponsored || false,
+            isSponsored: placement==="Sponsored" || (!placement && data.isSponsored===true),
             lat: data.lat,
             lng: data.lng,
           });
@@ -574,7 +578,7 @@ export default function ShopsClient() {
               <i className="ri-shield-keyhole-line text-emerald-500 text-2xl"></i>
               <p className="font-bold">🔒 Secure Print Links</p>
               <p className="text-[12px] leading-relaxed">
-                Generate pin-protected self-destructing print links before visiting any shop.
+                Create a PIN-protected link with an expiry before visiting the shop.
               </p>
               <Link href="/upload" className="text-[12px] text-blue-500 hover:underline block pt-2 font-bold">
                 Create Link &rarr;

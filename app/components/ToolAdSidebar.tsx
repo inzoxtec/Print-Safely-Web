@@ -5,7 +5,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import GoogleAdUnit from "./GoogleAdUnit";
+import {ToolPlacement} from "./SiteDisplay";
 
 interface ToolLinkItem {
   name: string;
@@ -39,7 +39,7 @@ interface ToolAdSidebarProps {
 }
 
 export default function ToolAdSidebar({ position = "left" }: ToolAdSidebarProps) {
-  const { isPremium } = useAuth();
+  const { isPremium, loading, planUnavailable } = useAuth();
   const pathname = usePathname();
 
   // Filter out the currently active tool
@@ -49,37 +49,35 @@ export default function ToolAdSidebar({ position = "left" }: ToolAdSidebarProps)
 
   const activeToolsList = position === "left" ? leftTools : rightTools;
 
+  if (loading || (position==="right" && planUnavailable)) return null;
+
+  // Use a single in-flow unit that moves below the tool on smaller screens.
+  if (!isPremium && !planUnavailable && position === "right") {
+    return <ToolPlacement/>;
+  }
+
   return (
     <aside className="hidden lg:flex w-52 flex-shrink-0 p-4 flex-col items-center justify-start bg-zinc-50/50 dark:bg-zinc-950/20">
       <div className="sticky top-20 w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 space-y-4 shadow-xs">
         
-        {/* IF FREE USER: SHOW GOOGLE ADSENSE UNIT + CALLOUT BANNER */}
+        {/* IF FREE USER: SHOW UPGRADE */}
         {!isPremium ? (
           <div className="space-y-4 text-center">
-            <span className="text-[9px] uppercase font-extrabold text-zinc-400 dark:text-zinc-500 tracking-wider">
-              Advertisement
-            </span>
-
-            {/* Google AdSense Unit */}
-            <GoogleAdUnit format="vertical" className="min-h-[220px]" />
-
-            <div className="border-t border-zinc-150 dark:border-zinc-800 pt-3 space-y-2">
+            <div className="space-y-2">
               <div className="h-8 w-8 bg-amber-500/10 text-amber-500 rounded-xl flex items-center justify-center mx-auto text-base">
-                <i className={position === "left" ? "ri-vip-crown-line" : "ri-sparkling-line"}></i>
+                <i className="ri-vip-crown-line"></i>
               </div>
               <p className="font-extrabold text-xs text-zinc-900 dark:text-white">
-                {position === "left" ? "Upgrade to Premium" : "SafelyPrint Pro"}
+                Upgrade to Premium
               </p>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                {position === "left"
-                  ? "Enjoy 100% ad-free processing & unlimited document conversions."
-                  : "Convert, split, sign & print documents with 100% local privacy."}
+                Enjoy ad-free processing and unlimited document conversions.
               </p>
               <Link
                 href="/pricing"
                 className="inline-block w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] rounded-xl shadow-xs transition"
               >
-                {position === "left" ? "View Plans \u2192" : "Learn More \u2192"}
+                View Plans &rarr;
               </Link>
             </div>
           </div>

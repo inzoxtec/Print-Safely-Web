@@ -42,7 +42,7 @@ export default function OnboardingModal({ isOpen: externalIsOpen, onClose: exter
       badge: "STEP 1: SECURE PRINT LINKS",
       badgeColor: "bg-blue-500/10 text-blue-400 border-blue-500/30",
       title: "How Secure Print Links Protect Your Files",
-      desc: "Stop print shop owners from keeping copies of your driving license, IDs, and financial files on their computer downloads folder.",
+      desc: "Send your link to anyone, even if their shop isn’t listed on SafelyPrint. Share the PIN separately.",
       illustration: (
         <div className="w-full bg-zinc-950 border border-zinc-800/80 rounded-2xl p-4 space-y-4">
           <div className="flex items-center justify-between text-xs font-mono text-zinc-400 border-b border-zinc-800/60 pb-3">
@@ -56,7 +56,7 @@ export default function OnboardingModal({ isOpen: externalIsOpen, onClose: exter
             </span>
             <span className="text-zinc-600">➔</span>
             <span className="flex items-center gap-2 text-zinc-300">
-              3. Shop Prints Paper
+              3. Recipient prints
             </span>
           </div>
 
@@ -68,21 +68,21 @@ export default function OnboardingModal({ isOpen: externalIsOpen, onClose: exter
             </div>
             <div className="bg-blue-950/40 p-3 rounded-xl border border-blue-500/30 text-[11px] space-y-1">
               <div className="text-lg">🔐</div>
-              <div className="font-bold text-blue-300">Print-Only Link</div>
-              <div className="text-[9px] text-blue-400/80">Downloads 100% Blocked</div>
+              <div className="font-bold text-blue-300">Private link</div>
+              <div className="text-[9px] text-blue-400/80">PIN required</div>
             </div>
             <div className="bg-emerald-950/30 p-3 rounded-xl border border-emerald-500/30 text-[11px] space-y-1">
               <div className="text-lg">🖨️</div>
               <div className="font-bold text-emerald-300">Paper Print</div>
-              <div className="text-[9px] text-emerald-400/80">Self-Destructs After Print</div>
+              <div className="text-[9px] text-emerald-400/80">Expires at the chosen time</div>
             </div>
           </div>
         </div>
       ),
       features: [
-        "Zero Download Buttons: Print shop cannot download or forward your PDF.",
-        "Attempt Limits: Set 1-time print attempt then the link locks permanently.",
-        "Security PIN: Require a secret passcode before opening document previews."
+        "Your browser encrypts the files before upload.",
+        "Choose one to five openings. The timer starts when the link is created.",
+        "Share the six-digit PIN separately from the link or QR code."
       ]
     },
     {
@@ -90,7 +90,7 @@ export default function OnboardingModal({ isOpen: externalIsOpen, onClose: exter
       badgeColor: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
       title: "Direct Hardware Printer Spooling",
       badgeIcon: "⚡",
-      desc: "For print shop owners or high-security printing, install the SafelyPrint Chrome Extension for instant hardware printing.",
+      desc: "Print shops can use the optional Chrome extension to send documents to a local printer.",
       illustration: (
         <div className="w-full bg-zinc-950 border border-zinc-800/80 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between bg-emerald-950/30 border border-emerald-500/30 p-3 rounded-xl text-xs text-emerald-300">
@@ -114,21 +114,21 @@ export default function OnboardingModal({ isOpen: externalIsOpen, onClose: exter
         </div>
       ),
       features: [
-        "Blocks 'Save as PDF' Leaks: Sends document straight to physical printer paper.",
+        "The extension can send files to a local printer. Print queues can retain copies.",
         "Custom Presets: Quick sizing for ID Cards, Licenses, Certificates & A4.",
         "Multi-Printer Selector: Choose target paper printer directly from the setup modal."
       ]
     },
     {
-      badge: "STEP 3: 100% OFFLINE PDF TOOLBOX",
+      badge: "STEP 3 · PDF TOOLS",
       badgeColor: "bg-purple-500/10 text-purple-400 border-purple-500/30",
       title: "Private Browser PDF Converter & Editor",
-      desc: "Merge, split, sign, protect, and convert PDFs 100% locally on your computer with zero server uploads.",
+      desc: "Merge, split, sign and convert documents in your browser.",
       illustration: (
         <div className="w-full bg-zinc-950 border border-zinc-800/80 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between text-xs text-purple-300 bg-purple-950/30 border border-purple-500/30 p-3 rounded-xl">
             <span className="font-bold flex items-center gap-2">
-              🛡️ 100% Offline Client-Side Sandbox
+              🛡️ Browser processing
             </span>
             <span className="text-[10px] bg-purple-500/20 px-2 py-0.5 rounded font-mono">
               0 Server Uploads
@@ -155,8 +155,8 @@ export default function OnboardingModal({ isOpen: externalIsOpen, onClose: exter
         </div>
       ),
       features: [
-        "100% Private: All processing happens in Web Assembly & Web Crypto inside your browser.",
-        "Zero Cloud Leaks: Files are never uploaded to any external server disk.",
+        "Save the edited file on your device.",
+        "Creating a print link uploads an encrypted copy.",
         "Comprehensive Suite: Convert Images, Word, Excel, CSV, and plain text to PDF."
       ]
     }

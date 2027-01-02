@@ -1,6 +1,7 @@
 // app/login/page.tsx
 "use client";
 
+import {loginDestination} from "@/lib/login-destination";
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -22,7 +23,7 @@ function LoginContent() {
   
   const rawRedirectTo = searchParams.get("redirectTo") || "/";
   const reason = searchParams.get("reason");
-  const redirectTo = rawRedirectTo.startsWith("/") && !rawRedirectTo.startsWith("//") ? rawRedirectTo : "/";
+  const redirectTo = loginDestination(rawRedirectTo,"/");
   const isForwardedDoc = redirectTo === "/upload" || reason === "forwarded_file";
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -31,10 +32,10 @@ function LoginContent() {
     setLoading(true);
 
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      await signInWithEmailAndPassword(auth, email.trim(), password);
       router.push(redirectTo);
-    } catch (err: any) {
-      setError(err.message || "Failed to log in. Please check your credentials.");
+    } catch {
+      setError("Unable to sign in. Check your email and password or request a password reset.");
     } finally {
       setLoading(false);
     }
@@ -48,7 +49,7 @@ function LoginContent() {
       router.push(redirectTo);
     } catch (err: any) {
       if (err.code !== "auth/popup-closed-by-user") {
-        setError(err.message || "Failed to sign in with Google.");
+        setError("Google sign-in could not finish. Please try again.");
       }
     } finally {
       setGoogleLoading(false);

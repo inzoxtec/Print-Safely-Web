@@ -20,9 +20,14 @@ export default function ForgotPasswordPage() {
 
     try {
       await sendResetEmail(email);
-      setMessage("Reset instructions have been sent to your email.");
-    } catch (err: any) {
-      setError(err.message || "Failed to send reset link. Try again later.");
+      setMessage("If this email is registered, check your inbox for reset instructions.");
+    } catch (err: unknown) {
+      const code=(err as {code?:string})?.code;
+      if(code==="auth/user-not-found" || code==="auth/user-disabled"){
+        setMessage("If this email is registered, check your inbox for reset instructions.");
+      } else {
+        setError("Unable to request a reset right now. Please try again later.");
+      }
     } finally {
       setLoading(false);
     }

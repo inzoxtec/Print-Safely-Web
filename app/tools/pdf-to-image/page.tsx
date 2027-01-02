@@ -3,14 +3,14 @@ import PdfToImage from "./PdfToImage";
 
 export const metadata: Metadata = {
   title: "Convert PDF to JPG & PNG Online Free | SafelyPrint",
-  description: "Convert your PDF pages into high-quality PNG or JPEG image files directly inside your browser online for free. 100% private client-side browser processing.",
+  description: "Convert your PDF pages into high-quality PNG or JPEG image files directly inside your browser online for free. Processed in your browser.",
   keywords: ["pdf to image", "pdf to jpg", "pdf to png", "extract images from pdf", "pdf converter local", "secure pdf to image"],
   alternates: {
     canonical: "https://printsafely.app/tools/pdf-to-image",
   },
   openGraph: {
     title: "Convert PDF to JPG & PNG Online Free | SafelyPrint",
-    description: "Convert PDF document pages to PNG or JPG images online for free with 100% browser privacy.",
+    description: "Convert PDF document pages to PNG or JPG images online for free.",
     url: "https://printsafely.app/tools/pdf-to-image",
     type: "website",
     siteName: "SafelyPrint",

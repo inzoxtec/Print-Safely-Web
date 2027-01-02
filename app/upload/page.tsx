@@ -2,24 +2,24 @@ import { Metadata } from "next";
 import UploadClient from "./UploadClient";
 
 export const metadata: Metadata = {
-  title: "Secure Document Link Generator - Print-Only Sharing | SafelyPrint",
-  description: "Share sensitive documents safely with print-only links. Prevent file downloads and PDF saving at print shops with client-side AES-256 encryption and self-destructing links.",
+  title: "Secure Document Link Generator - Private Sharing | SafelyPrint",
+  description: "Create an encrypted print link with a six-digit PIN, opening limit and expiry.",
   keywords: [
     "secure document sharing",
     "docsend alternative",
     "print safe document sharing",
     "one time print link",
-    "prevent save as pdf",
+    "print link expiry",
     "secure document link",
-    "print shop leak protection",
-    "self destructing document link"
+    "PIN-protected print links",
+    "time-limited document link"
   ],
   alternates: {
     canonical: "https://printsafely.app/upload",
   },
   openGraph: {
-    title: "Secure Document Link Generator - Print-Only Sharing | SafelyPrint",
-    description: "Share sensitive documents safely with print-only links. Prevent file downloads and PDF saving at print shops.",
+    title: "Secure Document Link Generator - Private Sharing | SafelyPrint",
+    description: "Create an encrypted print link with a six-digit PIN, opening limit and expiry.",
     url: "https://printsafely.app/upload",
     type: "website",
     siteName: "SafelyPrint",
@@ -27,8 +27,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Secure Document Link Generator - Print-Only Sharing | SafelyPrint",
-    description: "Prevent file downloads at print shops with secure, self-destructing print links."
+    title: "Secure Document Link Generator - Private Sharing | SafelyPrint",
+    description: "Create an encrypted print link with a six-digit PIN, opening limit and expiry."
   }
 };
 

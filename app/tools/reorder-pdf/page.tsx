@@ -3,14 +3,14 @@ import ReorderPdf from "./ReorderPdf";
 
 export const metadata: Metadata = {
   title: "Reorder PDF Online Free - Organize & Rearrange PDF Pages | SafelyPrint",
-  description: "Easily drag and drop to reorder or rearrange pages in your PDF documents online for free. 100% private client-side browser processing.",
+  description: "Easily drag and drop to reorder or rearrange pages in your PDF documents online for free. Processed in your browser.",
   keywords: ["reorder pdf", "organize pdf pages", "rearrange pdf online", "pdf page order", "pdf-lib reorder"],
   alternates: {
     canonical: "https://printsafely.app/tools/reorder-pdf",
   },
   openGraph: {
     title: "Reorder PDF Online Free - Organize PDF Pages | SafelyPrint",
-    description: "Drag and drop to rearrange PDF page ordering online for free with 100% browser privacy.",
+    description: "Drag and drop to rearrange PDF page ordering online for free.",
     url: "https://printsafely.app/tools/reorder-pdf",
     type: "website",
     siteName: "SafelyPrint",

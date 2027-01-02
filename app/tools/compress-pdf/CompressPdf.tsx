@@ -65,7 +65,7 @@ export default function CompressPdf() {
       const quality = compressionLevel === "high" ? 0.50 : compressionLevel === "medium" ? 0.68 : 0.82;
 
       const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+      const pdf = await pdfjs.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
       const totalPages = pdf.numPages;
 
       const compressedPdfDoc = await PDFLibInstance.PDFDocument.create();
@@ -120,30 +120,9 @@ export default function CompressPdf() {
     const name = `${file?.name?.split(".")[0]}_compressed.pdf`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";
@@ -169,7 +148,7 @@ export default function CompressPdf() {
           <i className="ri-zip-line text-blue-600 dark:text-blue-500"></i> Compress & Reduce PDF File Size
         </h1>
         <p className="text-sm text-zinc-700 dark:text-zinc-400">
-          Shrink PDF file size for fast email attachment and web uploads 100% locally in your browser.
+          Shrink PDF file size for fast email attachment and web uploads locally in your browser.
         </p>
       </div>
 
@@ -326,7 +305,7 @@ export default function CompressPdf() {
 
       <ToolSeoSection
         title="Compress PDF Online Free - Reduce PDF File Size"
-        subtitle="Optimize and shrink large PDF files in your web browser. 100% private in-browser compression with no server uploads."
+        subtitle="Optimize and shrink large PDF files in your web browser. Browser-based compression with no server uploads."
         steps={[
           { title: "Select PDF Document", desc: "Upload or drag-and-drop a PDF file to compress." },
           { title: "Choose Compression", desc: "Select your desired balance between image resolution and file size reduction." },
@@ -334,17 +313,17 @@ export default function CompressPdf() {
         ]}
         features={[
           { icon: "⚡", title: "Instant In-Browser", desc: "Optimizes and compresses PDF document contents locally." },
-          { icon: "🔒", title: "100% Secure & Private", desc: "Files remain on your client device and are never sent to external servers." },
+          { icon: "🔒", title: "Local processing", desc: "Files remain on your client device and are never sent to external servers." },
           { icon: "📉", title: "Smart Compression", desc: "Reduces file size dramatically while maintaining document readability." }
         ]}
         faqs={[
           { question: "How much can I reduce my PDF file size?", answer: "Compression rates typically range from 30% up to 80% depending on embedded images and formatting." },
-          { question: "Are my confidential files uploaded to any server?", answer: "No! All PDF optimization is completed 100% client-side inside your web browser." }
+          { question: "Are my confidential files uploaded to any server?", answer: "No! All PDF optimization is completed in your browser." }
         ]}
       />
       <ToolSeoSchema
         name="Compress PDF Online Free"
-        description="Shrink PDF file size for fast email sharing and web uploads 100% locally in your web browser."
+        description="Shrink PDF file size for fast email sharing and web uploads locally in your web browser."
         url="https://printsafely.app/tools/compress-pdf"
         steps={[
           "Select a PDF file to compress.",
@@ -353,7 +332,7 @@ export default function CompressPdf() {
         ]}
         faqs={[
           { question: "How much can I reduce my PDF file size?", answer: "Compression rates typically range from 30% up to 80% depending on embedded images and formatting." },
-          { question: "Are my confidential files uploaded to any server?", answer: "No! All PDF optimization is completed 100% client-side inside your web browser." }
+          { question: "Are my confidential files uploaded to any server?", answer: "No! All PDF optimization is completed in your browser." }
         ]}
       />
     </ToolLayout>

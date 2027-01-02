@@ -4,8 +4,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import ToolLayout from "@/app/components/ToolLayout";
 
 export default function DocxPdf() {
@@ -19,28 +17,6 @@ export default function DocxPdf() {
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [isPremium, setIsPremium] = useState(false);
-
-  // Sync plan status from Firestore
-  useEffect(() => {
-    if (!user) return;
-    const fetchUserPlan = async () => {
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          const activePlans = ["premium", "starter", "pro", "advanced"];
-          if (activePlans.includes(userData.plan)) {
-            setIsPremium(true);
-          }
-        }
-      } catch (err) {
-        console.warn(err);
-      }
-    };
-    fetchUserPlan();
-  }, [user]);
 
   // Dynamic script loader helper
   const loadScript = (src: string, globalName: string): Promise<any> => {
@@ -431,32 +407,7 @@ export default function DocxPdf() {
     setConverting(true);
     setProgressMsg("Checking conversion options...");
 
-    // 1. Attempt High-Fidelity Server API Conversion
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      setProgressMsg("Processing document via High-Fidelity Vector Engine...");
-      const apiResponse = await fetch("/api/convert-doc", {
-        method: "POST",
-        body: formData,
-      });
-
-      const contentType = apiResponse.headers.get("content-type");
-      if (apiResponse.ok && contentType && contentType.includes("application/pdf")) {
-        const pdfBlob = await apiResponse.blob();
-        const url = URL.createObjectURL(pdfBlob);
-        setOutputBlob(pdfBlob);
-        setOutputUrl(url);
-        setConverting(false);
-        setProgressMsg("");
-        return;
-      }
-    } catch (apiErr) {
-      console.warn("Server API conversion route notice:", apiErr);
-    }
-
-    // 2. High-Precision Client-Side Fallback Engine
+    // Keep the document in the browser during conversion.
     setProgressMsg("Preparing local client rendering targets...");
 
     // Hidden off-screen render target. NOTE: no forced width here — the page
@@ -735,30 +686,9 @@ export default function DocxPdf() {
     const name = `${file?.name?.replace(".docx", "")}.pdf`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";
@@ -784,7 +714,7 @@ export default function DocxPdf() {
               <i className="ri-file-word-line text-blue-600 dark:text-blue-500"></i> Word to PDF Converter
             </h1>
             <p className="text-sm text-zinc-700 dark:text-zinc-400">
-              Convert DOCX Word documents into aligned vector PDFs locally. Zero uploads, maximum document security.
+              Convert DOCX Word documents into aligned vector PDFs locally. Review the converted file before sharing.
             </p>
           </div>
 
@@ -800,7 +730,7 @@ export default function DocxPdf() {
               <input
                 type="file"
                 ref={fileInputRef}
-                accept=".docx,.doc"
+                accept=".docx"
                 onChange={handleFileChange}
                 className="hidden"
               />

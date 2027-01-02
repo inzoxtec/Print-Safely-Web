@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Add Watermark to PDF Online Free - Stamp PDF Pages | SafelyPrint",
-    description: "Add text watermarks to your PDF pages online for free with 100% browser privacy.",
+    description: "Add text watermarks to your PDF pages online for free.",
     url: "https://printsafely.app/tools/watermark",
     type: "website",
     siteName: "SafelyPrint",

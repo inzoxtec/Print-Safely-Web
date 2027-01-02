@@ -3,14 +3,14 @@ import UnlockPdf from "./UnlockPdf";
 
 export const metadata: Metadata = {
   title: "Unlock PDF Online Free - Remove PDF Password & Restrictions | SafelyPrint",
-  description: "Remove password protection and decryption restrictions from PDF documents online for free. 100% client-side browser privacy.",
+  description: "Remove password protection and decryption restrictions from PDF documents online for free. Processing runs in your browser.",
   keywords: ["unlock pdf", "remove password from pdf", "decrypt pdf offline", "pdf password remover", "pdf-lib unlock"],
   alternates: {
     canonical: "https://printsafely.app/tools/unlock",
   },
   openGraph: {
     title: "Unlock PDF Online Free - Remove PDF Password | SafelyPrint",
-    description: "Decrypt protected PDF files securely in your browser with 100% client-side privacy.",
+    description: "Decrypt protected PDF files securely in your browser.",
     url: "https://printsafely.app/tools/unlock",
     type: "website",
     siteName: "SafelyPrint",

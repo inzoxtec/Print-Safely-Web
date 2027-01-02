@@ -2,9 +2,10 @@
 import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
 import "./globals.css";
-import { AuthProvider } from "@/context/AuthContext";
+import ScriptBoundary from "./components/ScriptBoundary";
+import {themeInit} from "@/lib/theme-init";
 import NextTopLoader from "nextjs-toploader";
-import GoogleAdScript from "@/app/components/GoogleAdScript";
+import { ADS_CONFIG } from "@/lib/config/ads";
 
 const outfit = Outfit({
   variable: "--font-outfit",
@@ -13,7 +14,8 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://printsafely.app"),
+  metadataBase: new URL("https://safelyprint.com"),
+  other: { "google-adsense-account": ADS_CONFIG.client },
   title: {
     template: "%s | SafelyPrint",
     default: "SafelyPrint - Secure Print Link & PDF Toolbox",
@@ -34,29 +36,15 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var savedTheme = localStorage.getItem('theme');
-                  var systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-                  var theme = savedTheme || systemTheme;
-                  if (theme === 'dark') {
-                     document.documentElement.classList.add('dark');
-                  } else {
-                     document.documentElement.classList.remove('dark');
-                  }
-                } catch (e) {}
-              })();
-            `,
+            __html: themeInit,
           }}
         />
       </head>
       <body className="min-h-full flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-300">
         <NextTopLoader color="#3b82f6" height={3} showSpinner={false} />
-        <AuthProvider>
-          <GoogleAdScript />
+        <ScriptBoundary>
           {children}
-        </AuthProvider>
+        </ScriptBoundary>
       </body>
     </html>
   );

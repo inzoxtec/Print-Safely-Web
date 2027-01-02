@@ -33,8 +33,8 @@ function ResetPasswordForm() {
       return;
     }
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    if (password.length < 12) {
+      setError("Password must be at least 12 characters.");
       return;
     }
 
@@ -44,10 +44,10 @@ function ResetPasswordForm() {
       await resetPasswordConfirm(oobCode, password);
       setMessage("Your password has been successfully reset.");
       setTimeout(() => {
-        router.push("/login");
+        router.replace("/login");
       }, 3000);
-    } catch (err: any) {
-      setError(err.message || "An error occurred. The link may have expired.");
+    } catch {
+      setError("Unable to reset your password. Request a new link and try again.");
     } finally {
       setLoading(false);
     }
@@ -109,7 +109,7 @@ function ResetPasswordForm() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="New password (min. 6 chars)"
+                placeholder="New password (min. 12 chars)"
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white placeholder-zinc-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all duration-200"
               />
             </div>
