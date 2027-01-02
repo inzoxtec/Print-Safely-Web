@@ -3,6 +3,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import {Announcement} from "./components/SiteDisplay";
 import Header from "@/app/components/Header";
 import Footer from "@/app/components/Footer";
 import OnboardingModal from "@/app/components/OnboardingModal";
@@ -234,6 +235,7 @@ export default function HomePageClient() {
   return (
     <div className="min-h-screen flex flex-col bg-zinc-50 dark:bg-zinc-950 transition-colors duration-300 font-sans">
       <Header />
+      <Announcement/>
 
       {/* Hero Section */}
       <section className="relative overflow-hidden py-16 px-4 text-center sm:px-6 lg:px-8">
@@ -241,13 +243,13 @@ export default function HomePageClient() {
         
         <div className="relative max-w-3xl mx-auto space-y-6">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200/50 dark:border-blue-800/30">
-            🛡️ 100% Secure & Client-Side Processing
+            🛡️ Browser encryption for private links
           </span>
           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-zinc-950 dark:text-white leading-[1.12]">
-            <span className="text-blue-600">Secure Documents Printing </span> Private Document Suite
+            <span className="text-blue-600">Print with a PIN.</span> Choose when access ends.
           </h1>
           <p className="text-sm sm:text-base text-zinc-500 dark:text-zinc-400 max-w-xl mx-auto leading-relaxed">
-            Generate zero-download print links for printer shops to protect your IDs &amp; confidential documents. Merge, split, sign, lock, and convert PDFs 100% offline in your browser.
+            Share encrypted documents with anyone. Send the link via WhatsApp, email or any messaging app, and send the PIN separately. Merge, split, sign and lock PDFs in your browser.
           </p>
           <div className="flex flex-wrap justify-center gap-4 pt-2">
             <Link 
@@ -291,7 +293,7 @@ export default function HomePageClient() {
               Engineered with Enterprise-Grade Security & Cloud Standards
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              End-to-end zero-retention security architecture powered by industry-leading technologies.
+              Your browser encrypts files before sharing. Choose an opening limit and expiry.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -332,7 +334,7 @@ export default function HomePageClient() {
                 </div>
               </div>
               <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                Real-time atomic document chunking with self-destructing attempt purge triggers.
+                Access ends at expiry or when the opening limit is reached. Cleanup follows separately.
               </p>
             </div>
 
@@ -350,7 +352,7 @@ export default function HomePageClient() {
                 </div>
               </div>
               <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                Bypasses browser downloads by spooling directly to physical shop printer hardware drivers.
+                The optional extension sends files to a local print helper. The computer or printer may retain a copy.
               </p>
             </div>
 
@@ -364,7 +366,7 @@ export default function HomePageClient() {
                 </div>
                 <div>
                   <h3 className="text-xs font-bold text-zinc-900 dark:text-white">Web Crypto API</h3>
-                  <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">Zero-Memory Buffer</span>
+                  <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">Local processing</span>
                 </div>
               </div>
               <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
@@ -453,16 +455,16 @@ export default function HomePageClient() {
           {/* Section Header */}
           <div className="text-center max-w-3xl mx-auto space-y-4">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 uppercase tracking-wider">
-              🚨 Our Mission &amp; Identity Protection Story
+              Before you print
             </span>
             <h2 
               id="why-created-heading"
               className="text-2xl sm:text-4xl font-extrabold text-zinc-900 dark:text-white leading-tight"
             >
-              Why We Created SafelyPrint: <span className="text-blue-600">Stopping Document Theft</span>
+              How to <span className="text-blue-600">share documents with care</span>
             </h2>
             <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl mx-auto leading-relaxed">
-              Every day, millions of government IDs, driving licenses, bank statements, and tax records are left saved on print shop computers—vulnerable to unauthorized forwarding, WhatsApp leaks, and financial fraud.
+              A file shared for printing may stay in a chat, on the shop computer or in a printer queue. A time limit helps control access to the link.
             </p>
           </div>
 
@@ -490,10 +492,10 @@ export default function HomePageClient() {
 
               <div className="pt-4 border-t border-zinc-200/80 dark:border-zinc-800/80 space-y-2">
                 <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                  <span>✓</span> SafelyPrint Protection:
+                  <span>✓</span> What you can do
                 </span>
                 <p className="text-[11px] text-zinc-700 dark:text-zinc-300 leading-snug">
-                  1-time hardware print links block file downloads completely and self-destruct after paper printing.
+                  Set a six-digit PIN and send it separately from the link.
                 </p>
               </div>
             </div>
@@ -519,10 +521,10 @@ export default function HomePageClient() {
 
               <div className="pt-4 border-t border-zinc-200/80 dark:border-zinc-800/80 space-y-2">
                 <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                  <span>✓</span> SafelyPrint Protection:
+                  <span>✓</span> What you can do
                 </span>
                 <p className="text-[11px] text-zinc-700 dark:text-zinc-300 leading-snug">
-                  Encrypted zero-memory buffers wipe financial data from memory instantly after execution.
+                  Only share financial documents with people and devices you trust.
                 </p>
               </div>
             </div>
@@ -541,17 +543,17 @@ export default function HomePageClient() {
                   </div>
                   <h3 className="text-base font-bold text-zinc-900 dark:text-white">Zero Cloud Server Retention</h3>
                   <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-                    Standard online PDF tools upload your private documents to remote server disks, leaving permanent digital traces on third-party cloud hosts.
+                    Before sharing a file, check who can open it and how long access lasts.
                   </p>
                 </div>
               </div>
 
               <div className="pt-4 border-t border-zinc-200/80 dark:border-zinc-800/80 space-y-2">
                 <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                  <span>✓</span> SafelyPrint Protection:
+                  <span>✓</span> What you can do
                 </span>
                 <p className="text-[11px] text-zinc-700 dark:text-zinc-300 leading-snug">
-                  100% offline WebAssembly processing. Your PDF tools run locally inside your browser with 0 server uploads.
+                  Edit PDFs in your browser. When you create a print link, your browser encrypts the files before upload.
                 </p>
               </div>
             </div>
@@ -563,7 +565,7 @@ export default function HomePageClient() {
             <div className="space-y-1.5 max-w-xl">
               <h4 className="text-lg font-extrabold text-zinc-900 dark:text-white">Ready to Protect Your Next Print Job?</h4>
               <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                Generate a 1-time secure print link now and ensure your sensitive documents never stay behind.
+                You can revoke new access. Recipients and printers may retain copies.
               </p>
             </div>
             <Link

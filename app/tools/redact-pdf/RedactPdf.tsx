@@ -4,8 +4,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import ToolSeoSection from "@/app/components/ToolSeoSection";
 import ToolSeoSchema from "@/app/components/ToolSeoSchema";
 import ToolLayout from "@/app/components/ToolLayout";
@@ -35,27 +33,6 @@ export default function RedactPdf() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [isPremium, setIsPremium] = useState(false);
-
-  useEffect(() => {
-    if (!user) return;
-    const fetchUserPlan = async () => {
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          const activePlans = ["premium", "starter", "pro", "advanced"];
-          if (activePlans.includes(userData.plan)) {
-            setIsPremium(true);
-          }
-        }
-      } catch (err) {
-        console.warn(err);
-      }
-    };
-    fetchUserPlan();
-  }, [user]);
 
   const loadPdfJS = async () => {
     if ((window as any).pdfjsLib) return (window as any).pdfjsLib;
@@ -94,7 +71,7 @@ export default function RedactPdf() {
     try {
       const pdfjs: any = await loadPdfJS();
       const arrayBuffer = await selectedFile.arrayBuffer();
-      const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+      const pdf = await pdfjs.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
       const count = pdf.numPages;
 
       const loadedPages = [];
@@ -134,7 +111,7 @@ export default function RedactPdf() {
     canvas.height = page.height;
 
     const img = new Image();
-    img.src = page.dataUrl;
+
     img.onload = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0);
@@ -153,9 +130,12 @@ export default function RedactPdf() {
         ctx.strokeRect(currentBox.x, currentBox.y, currentBox.w, currentBox.h);
       }
     };
+    img.src=page.dataUrl;
+    return ()=>{img.onload=null};
   }, [activePageIndex, pages, redactions, currentBox]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if(saving)return;
     if (!canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const scaleX = canvasRef.current.width / rect.width;
@@ -170,7 +150,7 @@ export default function RedactPdf() {
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!isDrawing || !startPos || !canvasRef.current) return;
+    if (saving || !isDrawing || !startPos || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const scaleX = canvasRef.current.width / rect.width;
     const scaleY = canvasRef.current.height / rect.height;
@@ -187,7 +167,8 @@ export default function RedactPdf() {
   };
 
   const handleMouseUp = () => {
-    if (!isDrawing || !currentBox || !pages[activePageIndex]) return;
+    if (saving || !isDrawing)return;
+    if (!currentBox || !pages[activePageIndex]){setIsDrawing(false);setStartPos(null);return}
     setIsDrawing(false);
 
     if (currentBox.w > 5 && currentBox.h > 5) {
@@ -206,11 +187,15 @@ export default function RedactPdf() {
   };
 
   const clearCurrentPageRedactions = () => {
+    if(saving)return;
     setRedactions((prev) => prev.filter((r) => r.pageIndex !== activePageIndex));
   };
 
+  useEffect(()=>()=>{if(outputUrl)URL.revokeObjectURL(outputUrl)},[outputUrl]);
+
   const handleSave = async () => {
-    if (!file || redactions.length === 0) {
+    if(isDrawing || currentBox){alert("Finish drawing the current box before exporting.");return}
+    if (saving || !file || redactions.length === 0) {
       alert("Please draw at least one redaction box to blackout.");
       return;
     }
@@ -219,29 +204,42 @@ export default function RedactPdf() {
     try {
       const PDFLibInstance: any = await loadPdfLib();
       const arrayBuffer = await file.arrayBuffer();
-      const pdfDoc = await PDFLibInstance.PDFDocument.load(arrayBuffer);
-      const pdfPages = pdfDoc.getPages();
-
-      redactions.forEach((r) => {
-        if (r.pageIndex < pdfPages.length) {
-          const page = pdfPages[r.pageIndex];
-          const { width, height } = page.getSize();
-
-          const rectX = r.xRatio * width;
-          const rectY = height - r.yRatio * height - r.hRatio * height;
-          const rectW = r.wRatio * width;
-          const rectH = r.hRatio * height;
-
-          page.drawRectangle({
-            x: rectX,
-            y: rectY,
-            width: rectW,
-            height: rectH,
-            color: PDFLibInstance.rgb(0, 0, 0),
-          });
+      // Rebuild every page from masked pixels. Never embed a source page or its text layer.
+      const pdfjs=await loadPdfJS() as {getDocument: (options:object)=>{promise:Promise<{
+        numPages:number;
+        getPage:(n:number)=>Promise<{getViewport:(o:{scale:number})=>{width:number;height:number};render:(o:object)=>{promise:Promise<void>};cleanup:()=>void}>;
+        destroy:()=>Promise<void>;
+      }>}};
+      const source=await pdfjs.getDocument({data:arrayBuffer,isEvalSupported:false}).promise;
+      const pdfDoc=await PDFLibInstance.PDFDocument.create();
+      try{
+        if(!pages.length||source.numPages!==pages.length||redactions.some(box=>!pages[box.pageIndex]))throw Error("Invalid page selection.");
+        for(let i=0;i<source.numPages;i++){
+          const page=await source.getPage(i+1);
+          const size=page.getViewport({scale:1});
+          const scale=Math.min(2.5,6000/Math.max(size.width,size.height),Math.sqrt(12000000/(size.width*size.height)));
+          const viewport=page.getViewport({scale});
+          const canvas=document.createElement("canvas");
+          canvas.width=Math.ceil(viewport.width);
+          canvas.height=Math.ceil(viewport.height);
+          const ctx=canvas.getContext("2d",{alpha:false});
+          if(!ctx||!canvas.width||!canvas.height)throw Error("Cannot render page.");
+          await page.render({canvasContext:ctx,viewport,background:"white"}).promise;
+          ctx.fillStyle="#000";
+          for(const box of redactions.filter(box=>box.pageIndex===i)){
+            const left=Math.max(0,Math.floor(box.xRatio*viewport.width)-2);
+            const top=Math.max(0,Math.floor(box.yRatio*viewport.height)-2);
+            const right=Math.min(canvas.width,Math.ceil((box.xRatio+box.wRatio)*viewport.width)+2);
+            const bottom=Math.min(canvas.height,Math.ceil((box.yRatio+box.hRatio)*viewport.height)+2);
+            if(!(right>left && bottom>top))throw Error("Invalid redaction.");
+            ctx.fillRect(left,top,right-left,bottom-top);
+          }
+          const image=await pdfDoc.embedPng(canvas.toDataURL("image/png"));
+          pdfDoc.addPage([size.width,size.height]).drawImage(image,{x:0,y:0,width:size.width,height:size.height});
+          canvas.width=canvas.height=0;
+          page.cleanup();
         }
-      });
-
+      }finally{await source.destroy()}
       const pdfBytes = await pdfDoc.save();
       const blob = new Blob([pdfBytes], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
@@ -261,30 +259,9 @@ export default function RedactPdf() {
     const name = `${file?.name?.split(".")[0]}_redacted.pdf`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";
@@ -310,7 +287,7 @@ export default function RedactPdf() {
               <i className="ri-eye-off-line text-blue-600 dark:text-blue-500"></i> Redact & Blackout PDF Text
             </h1>
             <p className="text-sm text-zinc-700 dark:text-zinc-400">
-              Draw black redaction boxes over sensitive personal text or images 100% locally in your browser.
+              Cover sensitive areas completely. Export creates an image-based PDF without selectable text, links or form fields. Review every page before sharing.
             </p>
           </div>
 
@@ -411,6 +388,7 @@ export default function RedactPdf() {
                   onMouseDown={handleMouseDown}
                   onMouseMove={handleMouseMove}
                   onMouseUp={handleMouseUp}
+                  onMouseLeave={handleMouseUp}
                   className="max-w-full h-auto block"
                 />
               </div>
@@ -446,8 +424,8 @@ export default function RedactPdf() {
                 <i className="ri-checkbox-circle-fill"></i>
               </div>
               <div className="space-y-1.5">
-                <h3 className="text-xl font-bold text-zinc-900 dark:text-white">PDF Redacted Successfully!</h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">Your redacted PDF is ready. You can secure share or download it.</p>
+                <h3 className="text-xl font-bold text-zinc-900 dark:text-white">Redacted copy created</h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">Download and review every page before sharing. The original PDF is unchanged.</p>
               </div>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-md mx-auto pt-2">
                 <a
@@ -479,26 +457,26 @@ export default function RedactPdf() {
             </div>
           )}
       <ToolSeoSection
-        title="Redact PDF Online Free - Permanent Confidential Blackouts"
-        subtitle="Blackout sensitive personal text, numbers, and graphics in your PDF files with 100% client-side privacy."
+        title="Redact a PDF in your browser"
+        subtitle="Blackout sensitive personal text, numbers, and graphics in your PDF files."
         steps={[
           { title: "Select PDF Document", desc: "Choose a PDF file from your computer or mobile device." },
           { title: "Draw Redaction Boxes", desc: "Click and drag over sensitive areas to place black redaction boxes." },
-          { title: "Export Redacted PDF", desc: "Click Apply Blackouts to permanently burn solid black boxes into the PDF." }
+          { title: "Export Redacted PDF", desc: "Export a new PDF made from the masked page images." }
         ]}
         features={[
-          { icon: "🛡️", title: "100% Confidential", desc: "Redaction runs locally inside your browser tab without server uploads." },
+          { icon: "🛡️", title: "Local processing", desc: "Redaction runs locally inside your browser tab without server uploads." },
           { icon: "✏️", title: "Visual Redaction", desc: "Draw exact rectangle blackout boxes over confidential fields." },
-          { icon: "🔒", title: "Permanent Burn", desc: "Overlays permanent black shapes onto PDF page coordinates." }
+          { icon: "🔒", title: "Image-based export", desc: "The export contains images of the masked pages without the original PDF text layer." }
         ]}
         faqs={[
-          { question: "Is the redacted text recoverable after exporting?", answer: "No, SafelyPrint permanently draws solid black vector rectangles onto page coordinates before saving." },
-          { question: "Are my documents uploaded to a cloud server?", answer: "Never! All redaction rendering takes place locally on your computer." }
+          { question: "How does the export handle covered text?", answer: "The new PDF contains masked page images. Check the edges of each mask and look for repeated information elsewhere." },
+          { question: "Are my documents uploaded to a cloud server?", answer: "Redaction runs in your browser. Creating a print link uploads an encrypted copy." }
         ]}
       />
       <ToolSeoSchema
         name="Redact PDF Online Free"
-        description="Blackout confidential text and sensitive data in your PDF documents. 100% private in-browser redaction tool."
+        description="Blackout confidential text and sensitive data in your PDF documents. Browser-based redaction tool."
         url="https://printsafely.app/tools/redact-pdf"
         steps={[
           "Select a PDF document to load page previews.",
@@ -506,8 +484,8 @@ export default function RedactPdf() {
           "Click Apply Blackouts to download your redacted PDF."
         ]}
         faqs={[
-          { question: "Is the redacted text recoverable after exporting?", answer: "No, SafelyPrint permanently draws solid black vector rectangles onto page coordinates before saving." },
-          { question: "Are my documents uploaded to a cloud server?", answer: "Never! All redaction rendering takes place locally on your computer." }
+          { question: "How does the export handle covered text?", answer: "The new PDF contains masked page images. Check the edges of each mask and look for repeated information elsewhere." },
+          { question: "Are my documents uploaded to a cloud server?", answer: "Redaction runs in your browser. Creating a print link uploads an encrypted copy." }
         ]}
       />
     </ToolLayout>

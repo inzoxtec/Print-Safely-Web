@@ -4,7 +4,7 @@ import SignPdf from "./SignPdf";
 
 export const metadata: Metadata = {
   title: "Sign PDF Online Free - Fill & Sign PDFs Privately | SafelyPrint",
-  description: "Sign PDF documents online for free in your browser. Add electronic signatures by drawing, typing names in cursive, or uploading signature images. 100% private with no server uploads.",
+  description: "Sign PDF documents online for free in your browser. Add electronic signatures by drawing, typing names in cursive, or uploading signature images. Processed in your browser.",
   keywords: [
     "sign pdf online free",
     "electronic signature pdf",
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Sign PDF Online Free - Fill & Sign PDFs Privately | SafelyPrint",
-    description: "Create electronic signatures by drawing, typing cursive signatures, or uploading image signatures. 100% client-side browser privacy.",
+    description: "Create electronic signatures by drawing, typing cursive signatures, or uploading image signatures. Processing runs in your browser.",
     url: "https://printsafely.app/tools/sign-pdf",
     type: "website",
     siteName: "SafelyPrint",
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Sign PDF Online Free - Fill & Sign PDFs Privately | SafelyPrint",
-    description: "Add electronic signatures to your PDFs for free. 100% client-side privacy in your browser."
+    description: "Add electronic signatures to your PDFs for free. Sign directly in your browser."
   }
 };
 

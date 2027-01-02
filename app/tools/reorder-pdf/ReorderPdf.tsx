@@ -4,8 +4,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import ToolLayout from "@/app/components/ToolLayout";
 
 interface PageThumbnail {
@@ -28,28 +26,6 @@ export default function ReorderPdf() {
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   // Premium / Ads state
-  const [isPremium, setIsPremium] = useState(false);
-
-  // Sync plan status from Firestore
-  useEffect(() => {
-    if (!user) return;
-    const fetchUserPlan = async () => {
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          const activePlans = ["premium", "starter", "pro", "advanced"];
-          if (activePlans.includes(userData.plan)) {
-            setIsPremium(true);
-          }
-        }
-      } catch (err) {
-        console.warn(err);
-      }
-    };
-    fetchUserPlan();
-  }, [user]);
 
   const loadPdfJS = async () => {
     if ((window as any).pdfjsLib) return (window as any).pdfjsLib;
@@ -87,7 +63,7 @@ export default function ReorderPdf() {
     try {
       const pdfjs: any = await loadPdfJS();
       const arrayBuffer = await selectedFile.arrayBuffer();
-      const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+      const pdf = await pdfjs.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
       const count = pdf.numPages;
 
       const thumbs: PageThumbnail[] = [];
@@ -189,30 +165,9 @@ export default function ReorderPdf() {
     const name = `Reordered_${file?.name}`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";

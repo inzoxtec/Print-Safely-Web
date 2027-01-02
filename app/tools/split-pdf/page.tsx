@@ -3,7 +3,7 @@ import SplitPdf from "./SplitPdf";
 
 export const metadata: Metadata = {
   title: "Split PDF Online Free - Separate PDF Pages | SafelyPrint",
-  description: "Extract specific page ranges or split your PDF into individual files online for free. 100% client-side browser processing with zero file uploads.",
+  description: "Extract specific page ranges or split your PDF into individual files online for free. Splitting runs in your browser.",
   keywords: [
     "split pdf online free",
     "extract pdf pages",
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Split PDF Online Free - Separate PDF Pages | SafelyPrint",
-    description: "Extract pages from your PDF documents for free with 100% client-side privacy."
+    description: "Extract pages from your PDF documents for free."
   }
 };
 

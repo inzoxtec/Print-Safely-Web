@@ -125,8 +125,6 @@ export default function ShopManager() {
         {
           id: user.uid,
           ownerId: user.uid,
-          ownerName: user.displayName || user.email?.split("@")[0] || "",
-          ownerEmail: user.email || "",
           shopName,
           slug: generateShopSlug(shopName, city),
           address,
@@ -185,14 +183,14 @@ export default function ShopManager() {
   if (!hasShop) {
     return (
       <div className="space-y-6">
-        <div className="bg-gradient-to-r from-blue-900 to-indigo-900 text-white rounded-3xl p-8 space-y-4 shadow-xl relative overflow-hidden">
+        <div className="bg-linear-to-br from-[#111d42] via-[#18388b] to-[#305fea] text-white rounded-2xl p-7 space-y-4 shadow-sm relative overflow-hidden">
           <div className="relative z-10 space-y-2">
             <span className="bg-blue-500/20 text-blue-200 text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full border border-blue-400/30">
-              Print Shop Partner Registration
+              Shop directory
             </span>
-            <h3 className="text-2xl font-bold mt-4">Register Your Print Shop Profile</h3>
+            <h3 className="text-2xl font-bold mt-4">List your print shop</h3>
             <p className="text-xs text-blue-100 max-w-xl leading-relaxed">
-              Register your physical shop under your current account ({user?.email}) to get listed in local customer searches and receive secure walk-in customers.
+              Add your business address, opening hours and services so nearby customers can find you. Anyone can open a shared print link with its PIN, even without a listing.
             </p>
           </div>
         </div>

@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import ProBadge from "@/app/components/ProBadge";
 import Link from "next/link";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -142,7 +143,7 @@ export default function Header() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between" ref={dropdownRef}>
         
         {/* Logo and Nav links */}
-        <div className="flex items-center gap-6">
+        <div className="flex min-w-0 items-center gap-6 max-sm:max-w-[34vw]">
         <Link href="/" className="flex items-center">
             <img
                 src="/logo-dark.svg"
@@ -157,7 +158,7 @@ export default function Header() {
         </Link>
         </div>
         <div>
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden xl:flex items-center gap-1">
             <Link 
               href="/upload" 
               className="text-sm font-semibold px-3 py-2 rounded-lg text-zinc-600 hover:text-blue-600 dark:text-zinc-400 dark:hover:text-blue-400 transition"
@@ -221,13 +222,14 @@ export default function Header() {
           </nav>
         </div>
         {/* Action Buttons & Theme Toggle */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-1.5 sm:gap-3">
+          <Link href="/pricing" className="rounded-lg px-1 py-2 text-sm font-semibold hover:text-blue-600 sm:px-2">Pricing</Link>
           
           {/* Light/Dark Toggle Button */}
           {mounted && (
             <button
               onClick={toggleTheme}
-              className="p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer"
+              className="hidden sm:block p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer"
               aria-label="Toggle Theme"
             >
               {theme === "light" ? (
@@ -248,10 +250,10 @@ export default function Header() {
             <div className="relative">
               <button
                 onClick={() => toggleDropdown("user")}
-                className="flex items-center justify-center h-9 w-9 rounded-full bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800 cursor-pointer transition"
+                className="flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-full bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800 cursor-pointer transition"
                 aria-label="User Menu"
               >
-                <i className="ri-user-3-line text-base"></i>
+                <i className="ri-user-3-line text-base"></i><ProBadge/>
               </button>
 
               {activeDropdown === "user" && (
@@ -271,6 +273,7 @@ export default function Header() {
                     <i className="ri-dashboard-line"></i> Dashboard
                   </Link>
 
+                  <Link href="/dashboard/billing" onClick={()=>setActiveDropdown(null)} className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold hover:bg-blue-50 dark:hover:bg-zinc-800"><i className="ri-bank-card-line"/>Plan &amp; billing</Link>
                   {hasShop && (
                     <Link
                       href="/dashboard?tab=shop"
@@ -303,7 +306,7 @@ export default function Header() {
               </Link>
               <Link 
                 href="/signup" 
-                className="text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl shadow-lg shadow-blue-500/10 transition"
+                className="hidden sm:block text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl shadow-lg shadow-blue-500/10 transition"
               >
                 Get Started
               </Link>
@@ -313,7 +316,7 @@ export default function Header() {
           {/* Mobile Menu Toggle */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-1 text-zinc-600 dark:text-zinc-400 hover:text-blue-600"
+            className="xl:hidden p-1 text-zinc-600 dark:text-zinc-400 hover:text-blue-600"
           >
             <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               {mobileMenuOpen ? (
@@ -329,7 +332,13 @@ export default function Header() {
 
       {/* Mobile Menu Panel */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-zinc-200/50 dark:border-zinc-800/50 bg-white dark:bg-zinc-950 px-4 py-6 space-y-6 max-h-[80vh] overflow-y-auto">
+        <div className="xl:hidden border-t border-zinc-200/50 dark:border-zinc-800/50 bg-white dark:bg-zinc-950 px-4 py-6 space-y-6 max-h-[80vh] overflow-y-auto">
+          <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
+            <Link onClick={()=>setMobileMenuOpen(false)} href="/upload">Secure Share</Link>
+            <Link onClick={()=>setMobileMenuOpen(false)} href="/shops">Find print shops</Link>
+            {!user && <Link href="/signup">Get started</Link>}
+            <button onClick={toggleTheme} className="sm:hidden">{theme==="light"?"Dark mode":"Light mode"}</button>
+          </div>
           {categories.map((category) => (
             <div key={category.name} className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">

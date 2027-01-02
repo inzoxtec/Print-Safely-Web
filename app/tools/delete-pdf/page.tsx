@@ -3,14 +3,14 @@ import DeletePdf from "./DeletePdf";
 
 export const metadata: Metadata = {
   title: "Delete PDF Pages Online Free - Remove Unwanted Pages | SafelyPrint",
-  description: "Easily select and delete pages from your PDF documents online for free. 100% private client-side browser processing.",
+  description: "Easily select and delete pages from your PDF documents online for free. Processed in your browser.",
   keywords: ["delete pdf pages", "remove pages from pdf", "pdf page remover", "delete pdf pages free", "pdf-lib delete"],
   alternates: {
     canonical: "https://printsafely.app/tools/delete-pdf",
   },
   openGraph: {
     title: "Delete PDF Pages Online Free - Remove Unwanted Pages | SafelyPrint",
-    description: "Visually select and remove pages from your PDF files online for free with 100% browser privacy.",
+    description: "Visually select and remove pages from your PDF files online for free.",
     url: "https://printsafely.app/tools/delete-pdf",
     type: "website",
     siteName: "SafelyPrint",

@@ -5,7 +5,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import GoogleAdUnit from "./GoogleAdUnit";
+import {ToolPlacement} from "./SiteDisplay";
 
 interface ToolLinkItem {
   name: string;
@@ -39,7 +39,7 @@ interface ToolAdSidebarProps {
 }
 
 export default function ToolAdSidebar({ position = "left" }: ToolAdSidebarProps) {
-  const { isPremium, loading } = useAuth();
+  const { isPremium, loading, planUnavailable } = useAuth();
   const pathname = usePathname();
 
   // Filter out the currently active tool
@@ -49,15 +49,11 @@ export default function ToolAdSidebar({ position = "left" }: ToolAdSidebarProps)
 
   const activeToolsList = position === "left" ? leftTools : rightTools;
 
-  if (loading) return null;
+  if (loading || (position==="right" && planUnavailable)) return null;
 
   // Use a single in-flow unit that moves below the tool on smaller screens.
-  if (!isPremium && position === "right") {
-    return (
-      <aside className="w-full shrink-0 px-4 py-8 lg:w-80">
-        <GoogleAdUnit />
-      </aside>
-    );
+  if (!isPremium && !planUnavailable && position === "right") {
+    return <ToolPlacement/>;
   }
 
   return (

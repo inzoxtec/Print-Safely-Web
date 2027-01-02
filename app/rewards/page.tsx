@@ -5,7 +5,7 @@ import Header from "@/app/components/Header";
 import Footer from "@/app/components/Footer";
 import { amountMinor, displayAmount } from "@/lib/regional-pricing";
 import { MarketLabel, useMarket } from "@/app/components/RegionalPricing";
-import { useServerPlans } from "@/lib/plans";
+import { useServerPlans,limitsFor } from "@/lib/plans";
 import { membership } from "@/lib/membership";
 import { useAuth } from "@/context/AuthContext";
 
@@ -73,14 +73,14 @@ function RewardsContent(){
       <h1 className="mt-6 text-4xl font-bold tracking-tight">SafelyPrint rewards</h1>
       <p>Invite a friend, enter a quiz winner code or try a free spin. No purchase required.</p>
       {!useServerPlans ? <p>Demo mode. Try the wheel without using your real spin. No prizes, codes or referral credits are issued here.</p> : !user ? <Link className={button+" inline-block"} href="/login?redirectTo=/rewards">Sign in to check eligibility</Link> :
-        !user.emailVerified ? <p>Verify your account email to participate.</p> :
+        !user.emailVerified ? <p><Link className="font-semibold text-blue-600 underline" href="/dashboard/account">Verify your email in Account settings</Link> to participate.</p> :
         status && !status.promo ? <p>Preview only. The rewards campaign has not started.</p> : null}
       {notice && <p role="status" className="rounded-xl bg-blue-50 p-4 text-blue-900 dark:bg-blue-950 dark:text-blue-200">{notice}</p>}
       <div className="grid gap-5 md:grid-cols-2">
         <section className="flex flex-col items-center gap-5 rounded-3xl bg-gradient-to-br from-blue-950 via-blue-900 to-indigo-900 p-7 text-center text-white">
           <h2 className="text-2xl font-bold">Spin for a month of Basic</h2>
           <p className="rounded-full bg-white/10 px-4 py-1.5 text-sm font-semibold text-blue-50">
-            {market?.catalog ? displayAmount(market,amountMinor(market,"basic"))+" value · " : ""}49 links · 20 files per link
+            {market?.catalog ? displayAmount(market,amountMinor(market,"basic"))+" value · " : ""}{limitsFor("basic",market?.catalog?.limits).links} links · {limitsFor("basic",market?.catalog?.limits).files} files per link
           </p>
           <p className="text-sm text-blue-100">One lifetime spin per verified free account. Each spin has a 1 in 1,000 chance of winning.</p>
           <div aria-hidden className="relative my-3 grid aspect-square w-full max-w-64 place-items-center">

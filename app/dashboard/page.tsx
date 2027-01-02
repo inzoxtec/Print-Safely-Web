@@ -4,8 +4,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import {share} from "@/lib/share-client";
 import { useAuth } from "@/context/AuthContext";
 
 // Import modular components
@@ -42,7 +41,6 @@ function DashboardContent() {
 
   // Links & Shop Data
   const [links, setLinks] = useState<LinkItem[]>([]);
-  const [hasShop, setHasShop] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -52,42 +50,14 @@ function DashboardContent() {
     }
   }, [user, authLoading, router]);
 
-  useEffect(() => {
-    if (!user) return;
-    const checkShop = async () => {
-      try {
-        const snap = await getDoc(doc(db, "shops", user.uid));
-        setHasShop(snap.exists());
-      } catch (e) {}
-    };
-    checkShop();
-  }, [user]);
-
   const fetchUserLinks = async () => {
     if (!user) return;
     setLoading(true);
     setError("");
 
     try {
-      const q = query(
-        collection(db, "documents"),
-        where("ownerUid", "==", user.uid)
-      );
-
-      const querySnapshot = await getDocs(q);
-      const items: LinkItem[] = [];
-
-      querySnapshot.forEach((docSnap) => {
-        items.push(docSnap.data() as LinkItem);
-      });
-
-      items.sort((a, b) => {
-        const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt);
-        const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt);
-        return dateB.getTime() - dateA.getTime();
-      });
-
-      setLinks(items);
+      const result=await share("list",{},user);
+      setLinks(result.links);
     } catch (err: any) {
       console.error("Dashboard link fetch error:", err);
       setError("Unable to retrieve secure print links. Please try again.");
@@ -102,7 +72,7 @@ function DashboardContent() {
     }
   }, [user, activeTab]);
 
-  if (authLoading) {
+  if (authLoading || !user) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950">
         <div className="animate-spin h-10 w-10 text-blue-600 dark:text-blue-500 rounded-full border-4 border-t-transparent" />
@@ -110,15 +80,14 @@ function DashboardContent() {
     );
   }
 
-  const displayName = user?.displayName || user?.email?.split("@")[0] || "User";
+
 
   return (
-    <div className="min-h-screen w-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white flex flex-col md:flex-row overflow-hidden transition-colors duration-300">
+    <div className="flex min-h-dvh bg-[#f5f7fb] text-slate-950 dark:bg-zinc-950 dark:text-white">
       
       {/* Sidebar Panel */}
       <Sidebar 
         userEmail={user ? user.email : ""}
-        hasShop={hasShop}
         isCollapsed={isCollapsed}
         setIsCollapsed={setIsCollapsed}
         isOpen={isSidebarOpen}
@@ -126,80 +95,27 @@ function DashboardContent() {
       />
 
       {/* Content Pane */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="min-w-0 flex-1">
         
         {/* Toolbar Header */}
         <Header 
-          title={activeTab === "shop" ? "Print Shop Profile" : "Secure Printing Dashboard"}
+          title={activeTab === "shop" ? "Print shop" : "My links"}
           onMenuClick={() => setIsSidebarOpen(true)}
         />
 
         {/* Dashboard Main Workspace */}
-        <div className="flex-1 p-6 md:p-8 overflow-auto bg-zinc-50 dark:bg-zinc-950 space-y-6">
-          
-          {/* Welcome Banner */}
-          <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-zinc-900 text-white rounded-3xl p-6 md:p-8 space-y-4 shadow-xl relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-            <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <span className="bg-blue-500/20 text-blue-200 text-[10px] font-extrabold uppercase px-3 py-1 rounded-full border border-blue-400/30 tracking-wider">
-                    {hasShop ? "🏪 Verified Print Shop Partner" : "👤 Customer Account"}
-                  </span>
-                </div>
-                <h2 className="text-2xl md:text-3xl font-black">
-                  Welcome back, {displayName}!
-                </h2>
-                <p className="text-xs md:text-sm text-blue-100 max-w-xl leading-relaxed">
-                  Generate self-destructing print links, manage active document security, or customize your local shop listing.
-                </p>
-              </div>
-
-              {/* Quick Action Buttons */}
-              <div className="flex flex-wrap items-center gap-3">
-                <Link
-                  href="/upload"
-                  className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-lg transition active:scale-95 flex items-center gap-1.5"
-                >
-                  <i className="ri-file-shield-line text-sm"></i>
-                  <span>+ Upload Document</span>
-                </Link>
-                <Link
-                  href="/shops"
-                  className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/20 transition active:scale-95 flex items-center gap-1.5"
-                >
-                  <i className="ri-store-2-line text-sm"></i>
-                  <span>Find Print Shops</span>
-                </Link>
-              </div>
+        <div className="mx-auto max-w-[1300px] space-y-6 px-4 pt-6 pb-20 sm:px-7 lg:pt-8 xl:px-10">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight">{activeTab==="shop"?"Print shop":"My links"}</h1>
+              <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">{activeTab==="shop"?
+                "Manage how customers find your shop in the directory.":"Track openings, check expiry times and revoke access."}</p>
             </div>
+            <Link className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold hover:text-blue-600 dark:border-zinc-700 dark:bg-zinc-900" href="/shops">
+              <i className="ri-map-pin-2-line text-blue-600"/> Find print shops
+            </Link>
           </div>
-
-          {/* Top Tab Switcher */}
-          <div className="flex items-center gap-2 bg-zinc-200/60 dark:bg-zinc-900/60 p-1.5 rounded-2xl w-fit border border-zinc-200 dark:border-zinc-800 text-xs font-bold">
-            <button
-              onClick={() => router.push("/dashboard?tab=links")}
-              className={`px-5 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer ${
-                activeTab === "links"
-                  ? "bg-white dark:bg-zinc-950 text-blue-600 dark:text-white shadow-sm"
-                  : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-              }`}
-            >
-              <i className="ri-links-line text-sm"></i>
-              <span>My Secure Documents</span>
-            </button>
-            <button
-              onClick={() => router.push("/dashboard?tab=shop")}
-              className={`px-5 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer ${
-                activeTab === "shop"
-                  ? "bg-white dark:bg-zinc-950 text-blue-600 dark:text-white shadow-sm"
-                  : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-              }`}
-            >
-              <i className="ri-store-2-line text-sm"></i>
-              <span>{hasShop ? "My Print Shop Profile" : "+ Register Print Shop"}</span>
-            </button>
-          </div>
+          {loading && activeTab==="links" && <p role="status" className="text-sm text-slate-500">Refreshing links…</p>}
 
           {error && (
             <div className="p-4 bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 rounded-xl text-xs">

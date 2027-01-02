@@ -4,8 +4,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import ToolSeoSection from "@/app/components/ToolSeoSection";
 import ToolSeoSchema from "@/app/components/ToolSeoSchema";
 import ToolLayout from "@/app/components/ToolLayout";
@@ -25,28 +23,6 @@ export default function RotatePdf() {
   const [outputBlob, setOutputBlob] = useState<Blob | null>(null);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [isPremium, setIsPremium] = useState(false);
-
-  // Sync plan status from Firestore
-  useEffect(() => {
-    if (!user) return;
-    const fetchUserPlan = async () => {
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          const activePlans = ["premium", "starter", "pro", "advanced"];
-          if (activePlans.includes(userData.plan)) {
-            setIsPremium(true);
-          }
-        }
-      } catch (err) {
-        console.warn(err);
-      }
-    };
-    fetchUserPlan();
-  }, [user]);
 
   const loadPdfJS = async () => {
     if ((window as any).pdfjsLib) return (window as any).pdfjsLib;
@@ -84,7 +60,7 @@ export default function RotatePdf() {
     try {
       const pdfjs: any = await loadPdfJS();
       const arrayBuffer = await selectedFile.arrayBuffer();
-      const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+      const pdf = await pdfjs.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
       const count = pdf.numPages;
 
       const thumbs: PageThumbnail[] = [];
@@ -169,30 +145,9 @@ export default function RotatePdf() {
     const name = `${file?.name?.split(".")[0]}_rotated.pdf`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";
@@ -218,7 +173,7 @@ export default function RotatePdf() {
               <i className="ri-refresh-line text-blue-600 dark:text-blue-500"></i> Rotate PDF Pages
             </h1>
             <p className="text-sm text-zinc-700 dark:text-zinc-400">
-              Rotate sideways or upside-down PDF pages clockwise or counter-clockwise 100% locally in your browser.
+              Rotate sideways or upside-down PDF pages clockwise or counter-clockwise locally in your browser.
             </p>
           </div>
 
@@ -402,7 +357,7 @@ export default function RotatePdf() {
           )}
       <ToolSeoSection
         title="Rotate PDF Pages Online Free - Lossless PDF Rotation"
-        subtitle="Rotate sideways or inverted PDF pages clockwise or counter-clockwise online. Fast, free, and 100% private with no server uploads."
+        subtitle="Rotate sideways or inverted PDF pages clockwise or counter-clockwise online. Rotate pages for free in your browser."
         steps={[
           { title: "Select PDF File", desc: "Choose a PDF document from your device to load its pages." },
           { title: "Rotate Pages", desc: "Use the rotation controls to rotate individual pages or all pages at once." },
@@ -410,7 +365,7 @@ export default function RotatePdf() {
         ]}
         features={[
           { icon: "⚡", title: "Instant & Local", desc: "Rotates page orientation in your browser without uploading files." },
-          { icon: "🔒", title: "100% Private", desc: "Your PDF files stay strictly on your local device." },
+          { icon: "🔒", title: "Local processing", desc: "Your PDF files stay strictly on your local device." },
           { icon: "🔄", title: "Lossless Rotation", desc: "Changes page orientation tags without re-compressing PDF text." }
         ]}
         faqs={[
@@ -420,7 +375,7 @@ export default function RotatePdf() {
       />
       <ToolSeoSchema
         name="Rotate PDF Pages Online Free"
-        description="Rotate sideways or upside-down PDF pages 90, 180, or 270 degrees 100% locally in your web browser."
+        description="Rotate sideways or upside-down PDF pages 90, 180, or 270 degrees locally in your web browser."
         url="https://printsafely.app/tools/rotate-pdf"
         steps={[
           "Select a PDF document to view page previews.",

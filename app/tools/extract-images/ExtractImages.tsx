@@ -4,8 +4,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import ToolSeoSection from "@/app/components/ToolSeoSection";
 import ToolSeoSchema from "@/app/components/ToolSeoSchema";
 import ToolLayout from "@/app/components/ToolLayout";
@@ -19,27 +17,6 @@ export default function ExtractImages() {
   const [outputBlob, setOutputBlob] = useState<Blob | null>(null);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [isPremium, setIsPremium] = useState(false);
-
-  useEffect(() => {
-    if (!user) return;
-    const fetchUserPlan = async () => {
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          const activePlans = ["premium", "starter", "pro", "advanced"];
-          if (activePlans.includes(userData.plan)) {
-            setIsPremium(true);
-          }
-        }
-      } catch (err) {
-        console.warn(err);
-      }
-    };
-    fetchUserPlan();
-  }, [user]);
 
   const loadScript = (src: string, globalName: string): Promise<any> => {
     if ((window as any)[globalName]) return Promise.resolve((window as any)[globalName]);
@@ -78,7 +55,7 @@ export default function ExtractImages() {
 
       const zip = new JSZip();
       const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+      const pdf = await pdfjs.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
       const totalPages = pdf.numPages;
 
       let imageCounter = 0;
@@ -132,7 +109,7 @@ export default function ExtractImages() {
               <i className="ri-image-add-line text-blue-600 dark:text-blue-500"></i> Extract Images from PDF
             </h1>
             <p className="text-sm text-zinc-700 dark:text-zinc-400">
-              Extract embedded photos, graphics, and figures from your PDF documents 100% locally and download them as a ZIP archive.
+              Extract embedded photos, graphics, and figures from your PDF documents locally and download them as a ZIP archive.
             </p>
           </div>
 
@@ -253,7 +230,7 @@ export default function ExtractImages() {
         ]}
         features={[
           { icon: "⚡", title: "Fast & Automatic", desc: "Instantly extracts images from all PDF pages without quality loss." },
-          { icon: "🔒", title: "100% Confidential", desc: "Processing is completed locally without sending files to external servers." },
+          { icon: "🔒", title: "Local processing", desc: "Processing is completed locally without sending files to external servers." },
           { icon: "📦", title: "Organized ZIP", desc: "Packages all extracted images neatly into a downloadable ZIP archive." }
         ]}
         faqs={[
@@ -263,7 +240,7 @@ export default function ExtractImages() {
       />
       <ToolSeoSchema
         name="Extract Images from PDF Online Free"
-        description="Extract embedded images, photos, and figures from PDF files 100% locally in your web browser."
+        description="Extract embedded images, photos, and figures from PDF files locally in your web browser."
         url="https://printsafely.app/tools/extract-images"
         steps={[
           "Select a PDF file with images to extract.",

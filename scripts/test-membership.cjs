@@ -83,3 +83,8 @@ const publish=(uid,index,count)=>call(uid,"publish",{id:String(index).padStart(2
   assert((await call("a","redeem",{code:prize})).error);
   console.log("Passed pricing, resets, limits, idempotency, referral, spin and redemption checks.");
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+const custom={basic:{files:8,links:45},free:{files:3,links:7}};
+assert.equal(allowance({},start,custom).links,7);
+assert.equal(allowance({...gold,grantedLimits:{files:9,links:41}},start,custom).links,41);
+assert.equal(allowance(gold,start,custom).links,199);

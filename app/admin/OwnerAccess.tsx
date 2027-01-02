@@ -9,7 +9,7 @@ import {
   sendPasswordResetEmail, signOut, GoogleAuthProvider, signInWithPopup,
   browserPopupRedirectResolver
 } from "firebase/auth";
-import { app } from "@/lib/firebase";
+import { app, startAppCheck, appCheckHeaders } from "@/lib/firebase";
 
 const endpoint="/api/admin/rewards";
 const field="w-full rounded-xl border border-zinc-300 bg-transparent px-4 py-3 dark:border-zinc-700";
@@ -17,7 +17,9 @@ function ownerAuth(){
   const name="safelyprint-owner";
   const existing=getApps().find(a=>a.name===name);
   if(existing)return getAuth(existing);
-  const auth=initializeAuth(initializeApp(app.options,name),{
+  const ownerApp=initializeApp(app.options,name);
+  startAppCheck(ownerApp);
+  const auth=initializeAuth(ownerApp,{
     persistence:browserSessionPersistence,popupRedirectResolver:browserPopupRedirectResolver
   });
   if(process.env.NEXT_PUBLIC_FIREBASE_EMULATORS==="true")
@@ -26,10 +28,12 @@ function ownerAuth(){
 }
 
 export async function ownerRequest(user:User,body:Record<string,unknown>){
-  const response=await fetch(endpoint,{method:"POST",cache:"no-store",
-    headers:{Authorization:"Bearer "+await user.getIdToken(),"Content-Type":"application/json"},
+  const response=await fetch(endpoint,{method:"POST",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",
+    headers:{...await appCheckHeaders(),Authorization:"Bearer "+await user.getIdToken(),"Content-Type":"application/json"},
     body:JSON.stringify(body)});
-  if(response.status===401||response.status===403)await signOut(ownerAuth());
+  if((response.status===401||response.status===403) && ownerAuth().currentUser===user)await signOut(ownerAuth());
+  if(response.status===429 && !response.headers.get("content-type")?.includes("application/json"))
+    throw new Error("Too many requests. Please wait a minute and try again.");
   const result=await response.json();
   if(!response.ok) throw Error(result.error||"Unable to verify access.");
   return result;
@@ -54,6 +58,7 @@ export default function OwnerAccess({children}:{children:(user:User)=>ReactNode}
       unsubscribe=onIdTokenChanged(auth,async candidate=>{
         const attempt=++sequence;
         if(!candidate){setUser(null);setBusy(false);return}
+        setUser(previous=>previous?.uid===candidate.uid?previous:null);
         setBusy(true);
         try{
           await ownerRequest(candidate,{action:"session"});
@@ -65,13 +70,28 @@ export default function OwnerAccess({children}:{children:(user:User)=>ReactNode}
     }).catch(()=>{if(active)setReady(false)});
     return ()=>{active=false;unsubscribe?.()};
   },[]);
+  useEffect(()=>{
+    if(!user)return;
+    function recheck(){
+      if(document.hidden||!user)return;
+      void ownerRequest(user,{action:"session"}).catch(()=>{
+        if(ownerAuth().currentUser?.uid===user.uid){
+          setUser(null);
+          setMessage("Could not confirm owner access. Sign in again.");
+          void signOut(ownerAuth());
+        }
+      });
+    }
+    window.addEventListener("focus",recheck);
+    return ()=>window.removeEventListener("focus",recheck);
+  },[user]);
   async function submit(e:FormEvent){
     e.preventDefault();
     if(!ready || busy)return;
     setBusy(true);setMessage("");
     try{
       if(reset){
-        await sendPasswordResetEmail(ownerAuth(),email.trim(),{url:location.origin+"/admin"});
+        await sendPasswordResetEmail(ownerAuth(),email.trim());
         setMessage("If the account is registered, check your inbox for a password reset link.");
       }else{
         await signInWithEmailAndPassword(ownerAuth(),email.trim(),password);
@@ -82,9 +102,9 @@ export default function OwnerAccess({children}:{children:(user:User)=>ReactNode}
   }
   if(user)return <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-white">
     <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-4">
-        <Link href="/" className="font-bold"><i className="ri-printer-line mr-2 text-blue-600"/>SafelyPrint · Owner</Link>
-        <div className="flex flex-wrap items-center gap-4 text-sm"><span>{user.email}</span>
+      <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <Link href="/" className="flex items-center gap-3 font-bold"><i className="ri-printer-line grid size-9 place-items-center rounded-xl bg-blue-600 text-xl text-white"/>SafelyPrint <span className="rounded-md bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">Admin</span></Link>
+        <div className="flex flex-wrap items-center gap-4 text-sm"><span className="hidden sm:inline"><i className="ri-shield-check-line mr-1 text-emerald-600"/>{user.email}</span>
           <button className="cursor-pointer font-semibold text-blue-600 dark:text-blue-400" onClick={()=>signOut(ownerAuth())}>Sign out</button>
         </div>
       </div>
@@ -97,17 +117,18 @@ export default function OwnerAccess({children}:{children:(user:User)=>ReactNode}
       <h1 className="text-3xl font-bold tracking-tight">{reset?"Reset owner password":"Owner sign-in"}</h1>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">{reset?"Enter your registered email to receive a reset link. This changes the password for the same Firebase account on the website and app.":"Only the verified owner account can open the dashboard."}</p>
       {ready===false && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Owner access is locked until the server is configured. Sign-in and reset emails are disabled.</p>}
-      <form onSubmit={submit} className="space-y-4">
-        <label className="block space-y-1 text-sm"><span>Email address</span><input required type="email" autoComplete="username" className={field} disabled={!ready||busy} value={email} onChange={e=>setEmail(e.target.value)}/></label>
-        {!reset && <label className="block space-y-1 text-sm"><span>Password</span><input required type="password" autoComplete="current-password" className={field} disabled={!ready||busy} value={password} onChange={e=>setPassword(e.target.value)}/></label>}
-        <button disabled={!ready||busy} className="w-full cursor-pointer rounded-xl bg-blue-600 p-3 font-semibold text-white disabled:opacity-50">{busy?"Please wait…":reset?"Send reset link":"Sign in"}</button>
-      </form>
-      {!reset && <button className={field+" cursor-pointer font-semibold disabled:opacity-50"} disabled={!ready||busy} onClick={async()=>{
+      {!reset && <button className="w-full cursor-pointer rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!ready||busy} onClick={async()=>{
         setBusy(true);setMessage("");
         try{await signInWithPopup(ownerAuth(),new GoogleAuthProvider())}
         catch{setMessage("Google sign-in did not complete.")}
         finally{setBusy(false)}
       }}><i className="ri-google-fill mr-2"/>Continue with Google</button>}
+      {!reset && <p className="text-center text-xs text-zinc-500">Or use your email and password</p>}
+      <form onSubmit={submit} className="space-y-4">
+        <label className="block space-y-1 text-sm"><span>Email address</span><input required type="email" autoComplete="username" className={field} disabled={!ready||busy} value={email} onChange={e=>setEmail(e.target.value)}/></label>
+        {!reset && <label className="block space-y-1 text-sm"><span>Password</span><input required type="password" autoComplete="current-password" className={field} disabled={!ready||busy} value={password} onChange={e=>setPassword(e.target.value)}/></label>}
+        <button disabled={!ready||busy} className={field+" cursor-pointer font-semibold disabled:opacity-50"}>{busy?"Please wait…":reset?"Send reset link":"Sign in"}</button>
+      </form>
       <button className="cursor-pointer text-sm font-semibold text-blue-600 dark:text-blue-400" onClick={()=>{setReset(!reset);setMessage("");setPassword("")}}>{reset?"Back to sign-in":"Forgot password?"}</button>
       {message && <p role="status" className="text-sm">{message}</p>}
     </section>

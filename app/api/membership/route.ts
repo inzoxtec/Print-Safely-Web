@@ -1,8 +1,10 @@
+import { readAction } from "@/lib/api-body";
+import { monitorAppCheck } from "@/lib/app-check-monitor";
 import { adminApp } from "@/lib/firebase-admin.mjs";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { useServerPlans, allowance, addMonths, DAY, monthly, plans, type Access } from "@/lib/plans";
+import { useServerPlans, allowance, grantTerms, validGrant, DAY, plans, type Access } from "@/lib/plans";
 
 export const runtime = "nodejs";
 class Invalid extends Error {}
@@ -12,6 +14,10 @@ const fail = (error:string,status=400) => Response.json({error},{status});
 
 export async function POST(request: Request) {
   if (!useServerPlans) return fail("Membership services are not enabled.",503);
+  const input=await readAction(request,72*1024,["status","publish","invite","join","spin","redeem"]);
+  if(input instanceof Response)return input;
+  const {body}=input;
+  if(body.action!=="publish" && input.bytes>4096)return fail("Request too large.",413);
   let app;
   try { app = adminApp(); }
   catch { return fail("Account services are not configured yet.",503); }
@@ -20,22 +26,43 @@ export async function POST(request: Request) {
     const identity = token && await getAuth(app).verifyIdToken(token,true).catch(()=>null);
     if (!identity) return fail("Please sign in again.",401);
     const {uid} = identity;
-    const body = await request.json().catch(()=>null);
-    if (!body || typeof body.action !== "string") return fail("Invalid request.");
+    await monitorAppCheck(app, request, "membership");
     const {action} = body;
     const db = getFirestore(app);
     const member = db.collection("memberships").doc(uid);
     const codes = db.collection("rewardCodes");
-    const now = Date.now();
+    if(action==="status" && process.env.NODE_ENV==="development" &&
+        process.env.NEXT_PUBLIC_FIREBASE_EMULATORS==="true"){
+      const {refreshSandboxRenewal}=await import("@/lib/test-subscriptions");
+      await refreshSandboxRenewal(db,uid).catch(()=>console.warn("Demo billing sync unavailable."));
+    }
+
     const promo = process.env.REWARDS_ENABLED === "true";
     if (action !== "publish" && action !== "status") {
       if (!promo) return fail("Rewards are not open yet.",403);
       if (!identity.email_verified) return fail("Verify your email before using rewards.",403);
     }
     const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+    if(action==="join" || action==="redeem"){
+      if(!/^[A-F0-9]{24}$/.test(code))return fail("Check the code and try again.");
+      // Commit attempts separately so an invalid code cannot roll back its own counter.
+      const wait=await db.runTransaction(async tx=>{
+        const row=(await tx.get(member)).data();
+        const now=Date.now();
+        const ongoing=row?.codeResetAt>now;
+        const count=ongoing ? row?.codeAttempts??0 : 0;
+        if(count>=10)return Math.ceil((row?.codeResetAt-now)/1000);
+        tx.set(member,{codeAttempts:count+1,codeResetAt:ongoing?row?.codeResetAt:now+10*60000},{merge:true});
+        return 0;
+      });
+      if(wait)return Response.json({error:"Too many code attempts. Try again in "+Math.ceil(wait/60)+" min."},
+        {status:429,headers:{"Retry-After":String(wait),"Cache-Control":"no-store"}});
+    }
     const result = await db.runTransaction(async tx => {
+      const now = Date.now();
       const data = (await tx.get(member)).data() ?? {};
-      const usage = allowance(data as Access,now);
+      const limits=(await tx.get(db.collection("siteSettings").doc("pricing"))).data()?.limits;
+      const usage = allowance(data as Access,now,limits);
       const checkSpin=promo && (action==="status" || action==="spin");
       const spinPaused=checkSpin && (await tx.get(db.collection("rewardSettings").doc("campaign"))).data()?.spinPaused===true;
       if (action === "status") return {usage,promo,spinPaused,prizeExpired:!!data.prizeExpires && data.prizeExpires<=now,prizeExpires:data.prizeExpires,referralCount:data.referralCount??0,joined:!!data.referredBy,firstLink:!!data.firstLink,...(identity.email_verified && promo ? {invite:data.invite,spun:!!data.spun,won:!!data.won,prize:data.prize} : {})};
@@ -73,29 +100,23 @@ export async function POST(request: Request) {
         const ref = codes.doc(hash(code));
         const gift = (await tx.get(ref)).data();
         if (!gift || gift.revoked || gift.claimed || gift.uid !== uid || !(gift.expires > now) ||
-            !monthly.includes(gift.plan) || ![1,12].includes(gift.months))
+            !validGrant(gift.plan,gift.months))
           throw new Invalid("This code is invalid, expired, already used or for another account.");
         tx.update(ref,{claimed:now});
-        tx.set(member,{plan:gift.plan,start:now,end:addMonths(now,gift.months),used:0,...(data.prize === code ? {prize:null} : {})},{merge:true});
-        return {message:plans[gift.plan as keyof typeof plans].name+" activated for "+gift.months+" month(s)."};
+        tx.set(member,{...grantTerms(gift.plan,gift.months,now,limits),...(data.prize === code ? {prize:null} : {})},{merge:true});
+        return {message:plans[gift.plan as keyof typeof plans].name+(gift.months?" activated for "+gift.months+" month(s).":" pass activated.")};
       }
       if (action !== "publish") throw new Invalid("Unknown action.");
-      const {id,files,hours,printLimit,pin,blur} = body;
-      if (typeof id !== "string" || !/^[a-zA-Z0-9]{20}$/.test(id) ||
-          !Array.isArray(files) || !files.length || files.length > usage.files ||
-          ![0.0166,0.0833,1,3,6,9,12,18,24].includes(hours) ||
-          !Number.isSafeInteger(printLimit) || printLimit < 1 ||
-          (pin !== null && (typeof pin !== "string" || !/^\d{4,6}$/.test(pin))))
-        throw new Invalid("Check the file count, expiry and print settings.");
-      const metadata = files.map(f=>{
-        if (!f || !Number.isInteger(f.totalChunks) || f.totalChunks < 1 || f.totalChunks > 20 ||
-            ![f.name,f.type,f.ivString,f.keyString].every(v=>typeof v==="string" && v.length<=512))
-          throw new Invalid("Invalid file details.");
-        return {name:f.name,type:f.type,ivString:f.ivString,keyString:f.keyString,totalChunks:f.totalChunks};
-      });
-      const ref = db.collection("documents").doc(id);
-      const existing = await tx.get(ref);
-      if (existing.exists && existing.data()?.ownerUid === uid) return {id};
+      const {id,manifest,iv}=body;
+      if(typeof id!=="string"||!/^[a-zA-Z0-9]{20}$/.test(id)||
+        typeof manifest!=="string"||manifest.length>65536||manifest.length<32||!/^[A-Za-z0-9+/]+={0,2}$/.test(manifest)||
+        typeof iv!=="string"||!/^[A-Za-z0-9+/]{16}$/.test(iv))throw new Invalid("Invalid encrypted package.");
+      const ref=db.collection("privateShares").doc(id);
+      const draft=(await tx.get(ref)).data();
+      if(!draft||draft.ownerUid!==uid||!(draft.cleanupAt>now))throw new Invalid("Upload expired or unavailable.");
+      if(draft.status==="active" && draft.manifest===manifest && draft.iv===iv)return {id,expiresAt:draft.expiresAt};
+      if(draft.status!=="uploading"||draft.received!==draft.expected||draft.sizes.length>usage.files)
+        throw new Invalid("Upload incomplete or over the current file allowance.");
       if (!usage.available) throw new Invalid("No links remaining. Check your plan for the next reset.");
       const referral = promo && !data.firstLink && data.referredBy && identity.email_verified;
       const inviter = referral ? db.collection("memberships").doc(data.referredBy) : null;
@@ -104,12 +125,11 @@ export async function POST(request: Request) {
       if (credit && inviter) tx.update(inviter,{bonus:FieldValue.increment(1),referralCount:FieldValue.increment(1)});
       tx.set(member,{period:usage.period,used:usage.used+(usage.remaining ? 1 : 0),
         bonus:usage.bonus-(usage.remaining ? 0 : 1)+(credit ? 1 : 0),firstLink:true},{merge:true});
-      tx.create(ref,{docId:id,ownerUid:uid,files:metadata,createdAt:new Date(now),
-        expiresAt:new Date(now+Math.round(hours*60)*60000),printLimit,printCount:0,
-        pinCode:pin,blurEnabled:blur===true,status:"active"});
-      return {id};
+      const expiresAt=now+Math.round(draft.hours*60)*60000;
+      tx.update(ref,{manifest,iv,createdAt:now,expiresAt,cleanupAt:expiresAt,status:"active"});
+      return {id,expiresAt};
     });
-    return Response.json(result);
+    return Response.json(result,{headers:{"Cache-Control":"private, no-store"}});
   } catch(error) {
     if (error instanceof Invalid) return fail(error.message);
     return fail("Account service unavailable. Please try again.",503);

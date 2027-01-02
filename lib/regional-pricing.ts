@@ -1,4 +1,4 @@
-import { annualMonthsCharged, plans, type Plan } from "./plans";
+import { annualMonthsCharged, plans, type PlanLimits, type Plan } from "./plans";
 
 // Fixed introductory prices in local minor units. Recheck before enabling payments.
 // Day passes rounded up from the 2026-12-28 USD reference snapshot.
@@ -57,7 +57,7 @@ export function billingQuote(context: RegionContext, verifiedCountry: string | n
   const market = marketFor(context);
   if (!market.country || market.country !== verifiedCountry)
     throw Error("Billing country could not be verified for this location.");
-  if (!Object.hasOwn(plans,plan) || plan === "free" || (yearly && plans[plan].days))
+  if (catalog?.hidden?.includes(plan+(yearly?"Year":"")) || !Object.hasOwn(plans,plan) || plan === "free" || (yearly && plans[plan].days))
     throw Error("Invalid paid plan.");
   return { country:market.country, currency:market.currency, amount:amountMinor({...market,catalog},plan,yearly) };
 }
@@ -68,6 +68,8 @@ export type Catalog = {
   prices:Record<string,Record<string,number>>;
   message:string;
   featured:Plan[];
+  hidden?:string[];
+  limits?:PlanLimits;
 };
 export const defaults:Catalog={version:0,prices:{},message:"",featured:["three","platinum","platinum"]};
 export const priceKeys=["day","three","week","basic","platinum","gold","basicYear","platinumYear","goldYear"];
@@ -78,7 +80,15 @@ export function validCatalog(value:unknown):value is Catalog {
     !Array.isArray(c.featured)||c.featured.length!==3||
     !c.featured.every((p,i)=>priceKeys.slice(i?3:0,i?6:3).includes(p))||
     !c.prices||typeof c.prices!=="object"||Array.isArray(c.prices)||
-    Object.keys(c).some(k=>!Object.hasOwn(defaults,k)))return false;
+    (c.hidden!==undefined && (!Array.isArray(c.hidden)||c.hidden.length>9||c.hidden.some(k=>!priceKeys.includes(k))))||
+    Object.keys(c).some(k=>k!=="limits"&&k!=="hidden"&&!Object.hasOwn(defaults,k)))return false;
+  if(c.limits!==undefined){
+    if(!c.limits || typeof c.limits!=="object" || Array.isArray(c.limits))return false;
+    for(const [key,v] of Object.entries(c.limits)){
+      if(!Object.hasOwn(plans,key)||!v||Object.keys(v).length!==2||
+        !Number.isInteger(v.files)||v.files<1||v.files>20||!Number.isInteger(v.links)||v.links<1||v.links>10000)return false;
+    }
+  }
   for(const [region,rates] of Object.entries(c.prices)){
     if(!regions.includes(region)||!rates||typeof rates!=="object"||Array.isArray(rates))return false;
     const market={...marketFor({geo:{country:{code:region}}}),catalog:c};

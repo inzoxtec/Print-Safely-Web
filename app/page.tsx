@@ -5,7 +5,7 @@ import BreadcrumbSchema from "@/app/components/BreadcrumbSchema";
 
 export const metadata: Metadata = {
   title: "SafelyPrint - Secure Print Link Generator & Offline PDF Toolbox",
-  description: "Generate secure, one-time print links for printer shops that disable file downloads. Built with Next.js 16 Edge, Google Firebase Encryption, and Chrome Native Messaging. Merge, split, sign, protect, and convert PDFs 100% locally.",
+  description: "Edit PDFs in your browser and share encrypted print links with a six-digit PIN, opening limit and expiry.",
   keywords: [
     "secure printing",
     "one-time print link",
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "SafelyPrint - Secure Print Link Generator & Offline PDF Toolbox",
-    description: "Bypass file downloads at printer shops. Share documents securely via print-only links.",
+    description: "Share a time-limited print link with anyone via WhatsApp, email or any messaging app. Send the six-digit PIN separately.",
     url: "https://printsafely.app",
     type: "website",
     images: [
@@ -45,7 +45,7 @@ export default function Page() {
     "name": "SafelyPrint",
     "operatingSystem": "All",
     "applicationCategory": "SecurityApplication",
-    "description": "Secure document sharing platform built on Next.js Edge, Google Firebase AES-256 Cloud Encryption, and Chrome Native Messaging API.",
+    "description": "Browser-based PDF tools and encrypted print links with a separate PIN.",
     "softwareRequirements": "Modern Web Browser",
     "offers": {
       "@type": "Offer",
@@ -63,7 +63,7 @@ export default function Page() {
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g,"\\u003c") }}
       />
       <HomePageClient />
     </>

@@ -4,8 +4,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import ToolLayout from "@/app/components/ToolLayout";
 
 export default function ExcelToPdf() {
@@ -22,28 +20,6 @@ export default function ExcelToPdf() {
   const [orientation, setOrientation] = useState<"landscape" | "portrait">("landscape");
   
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [isPremium, setIsPremium] = useState(false);
-
-  // Sync plan status from Firestore
-  useEffect(() => {
-    if (!user) return;
-    const fetchUserPlan = async () => {
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          const activePlans = ["premium", "starter", "pro", "advanced"];
-          if (activePlans.includes(userData.plan)) {
-            setIsPremium(true);
-          }
-        }
-      } catch (err) {
-        console.warn(err);
-      }
-    };
-    fetchUserPlan();
-  }, [user]);
 
   // Dynamic script loader helper
   const loadScript = (src: string, globalName: string): Promise<any> => {
@@ -104,18 +80,40 @@ export default function ExcelToPdf() {
 
       setProgressMsg("Converting spreadsheet grids...");
       const XLSX = (window as any).XLSX;
-      const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: "array" });
+      const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: "array", cellHTML: false });
       
-      // Render all sheets sequentially into HTML
+      // Parse in an inert template. Rebuild the grid with text and numeric spans only.
+      // No links, attributes or embedded resources from the workbook enter the live DOM.
+      function printableGrid(source:string){
+        const template=document.createElement("template");
+        template.innerHTML=source;
+        const grid=document.createElement("table");
+        const original=template.content.querySelector("table");
+        if(!original)return "";
+        for(const row of Array.from(original.rows)){
+          const target=grid.insertRow();
+          for(const cell of Array.from(row.cells)){
+            const item=target.insertCell();
+            item.colSpan=cell.colSpan;
+            item.rowSpan=cell.rowSpan;
+            for(const br of cell.querySelectorAll("br"))br.replaceWith("\n");
+            item.textContent=cell.textContent;
+            item.style.whiteSpace="pre-wrap";
+          }
+        }
+        return grid.outerHTML;
+      }
       let combinedHtml = "";
       workbook.SheetNames.forEach((sheetName: string) => {
         const worksheet = workbook.Sheets[sheetName];
-        const sheetHtml = XLSX.utils.sheet_to_html(worksheet);
+        const sheetHtml = printableGrid(XLSX.utils.sheet_to_html(worksheet));
+        const title=document.createElement("span");
+        title.textContent=sheetName;
         
         combinedHtml += `
           <div style="page-break-after: always; margin-bottom: 30px;">
             <h2 style="font-family: sans-serif; font-size: 14px; margin-bottom: 10px; color: #1e3a8a; border-bottom: 2px solid #3b82f6; padding-bottom: 4px;">
-              ${sheetName}
+              ${title.outerHTML}
             </h2>
             <div style="overflow-x: auto;">
               ${sheetHtml}
@@ -205,30 +203,9 @@ export default function ExcelToPdf() {
     const name = `${file?.name?.split(".")[0]}.pdf`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";

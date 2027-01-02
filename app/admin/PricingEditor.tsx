@@ -2,7 +2,7 @@
 import {useEffect,useState} from "react";
 import type {User} from "firebase/auth";
 import {ownerRequest} from "./OwnerAccess";
-import {monthly,passes,plans,type Plan} from "@/lib/plans";
+import {monthly,passes,plans,limitsFor,type Plan} from "@/lib/plans";
 import {amountMinor,displayAmount,marketFor,priceKeys,regions,unitSize,validCatalog,type Catalog} from "@/lib/regional-pricing";
 
 const field="min-w-0 w-full rounded-xl border border-zinc-300 bg-white p-3 text-sm dark:border-zinc-700 dark:bg-zinc-900";
@@ -13,7 +13,7 @@ const options=[passes,monthly,monthly];
 const countries=[...regions].sort((a,b)=>String(names.of(a)).localeCompare(String(names.of(b))));
 function marketOf(code:string){return marketFor({geo:{country:{code}}})}
 
-export default function PricingEditor({user,visible}:{user:User;visible:boolean}){
+export default function PricingEditor({user,visible,limitsOnly}:{user:User;visible:boolean;limitsOnly:boolean}){
   const [saved,setSaved]=useState<Catalog>();
   const [draft,setDraft]=useState<Catalog>();
   const [region,setRegion]=useState("IN");
@@ -60,7 +60,7 @@ export default function PricingEditor({user,visible}:{user:User;visible:boolean}
     setRevision(n=>n+1);
   }
   async function save(){
-    if(!draft||!valid||locked||busy||!dirty||!confirm("Publish all edited regions and display settings to the website?"))return;
+    if(!draft||!valid||locked||busy||!dirty||!confirm("Publish all pricing, visibility and plan limit edits to the website?"))return;
     setBusy(true);
     try{
       const result=await ownerRequest(user,{action:"savePricing",catalog:draft});
@@ -72,6 +72,22 @@ export default function PricingEditor({user,visible}:{user:User;visible:boolean}
   const changed=regions.filter(code=>JSON.stringify(saved.prices[code])!==JSON.stringify(draft.prices[code]));
   return <form className="space-y-5" onSubmit={e=>{e.preventDefault();save()}}>
     <fieldset className="space-y-5" disabled={busy||locked}>
+      {limitsOnly?<section className="box">
+        <h2>Upload and link allowances</h2>
+        <p className="muted">Changes apply to Free and new website grants. Existing grants keep their original limits. Mobile uploads stay unchanged.</p>
+        {(Object.keys(plans) as Plan[]).map(key=>{
+          const value=limitsFor(key,draft.limits);
+          return <div key={key} className="record">
+            <div className="min-w-28"><b>{plans[key].name}</b><p className="muted">{key==="free"?"Daily":plans[key].days?"Per pass":"Monthly"}</p></div>
+            <div className="flex flex-wrap gap-4">{(["files","links"] as const).map(k=>
+              <label className="text-sm" key={k}>{k==="files"?"Files per link":"Total links"}
+                <input aria-label={plans[key].name+" "+k} type="number" required className="control ml-2 w-28" min={1} max={k==="files"?20:10000} value={value[k]||""}
+                  onChange={e=>update({...draft,limits:{...draft.limits,[key]:{...value,[k]:Number(e.target.value)}}})}/>
+              </label>)}</div>
+          </div>
+        })}
+        <button type="button" className="quiet" onClick={()=>update({...draft,limits:{}})}>Restore default limits</button>
+      </section>:<>
       <section className={panel+" space-y-4"}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="text-xl font-bold">Regional prices</h2>
@@ -81,7 +97,7 @@ export default function PricingEditor({user,visible}:{user:User;visible:boolean}
             </select>
           </label>
         </div>
-        <p className="text-sm">Enter prices in {market.currency}. Clear a field to use its suggested price. Yearly prices default to eight monthly payments. Free always stays free.</p>
+        <p className="text-sm">Enter prices in {market.currency}. Clear a field to use its suggested price. Yearly prices default to eight monthly payments. Visibility applies to every country. Existing memberships are unchanged.</p>
         <p className="text-sm text-zinc-500">The US price also applies to USD previews and countries without a local price. Customer location stays automatic.</p>
         <div key={region+"-"+revision} className="grid gap-5 md:grid-cols-3">
           {options.map((group,i)=><div key={i} className="space-y-3 rounded-xl bg-zinc-50 p-4 dark:bg-zinc-800">
@@ -89,13 +105,14 @@ export default function PricingEditor({user,visible}:{user:User;visible:boolean}
             {group.map((plan,j)=>{
               const key=priceKeys[i*3+j];
               const amount=amountMinor(market,plan,i===2);
-              return <label key={key} className="block space-y-1 text-sm">
+              return <div key={key}><label className="block space-y-1 text-sm">
                 <span className="flex flex-wrap justify-between gap-1"><b>{plans[plan].name}</b><span className="text-blue-600 dark:text-blue-300">{displayAmount(market,amount)}</span></span>
                 <input aria-label={labels[i]+" "+plans[plan].name+" "+market.currency} className={field}
                   type="number" step={1/unit} min={1/unit} max={999999999/unit}
                   placeholder={String(amount/unit)} defaultValue={rates[key]===undefined?"":rates[key]/unit}
                   onChange={e=>changePrice(key,e.target.value)}/>
               </label>
+              <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={!draft.hidden?.includes(key)} onChange={e=>update({...draft,hidden:e.target.checked?draft.hidden?.filter(k=>k!==key):[...(draft.hidden??[]),key]})}/> Show worldwide</label></div>
             })}
           </div>)}
         </div>
@@ -114,10 +131,11 @@ export default function PricingEditor({user,visible}:{user:User;visible:boolean}
           </label>)}
         </div>
       </section>
+      </>}
     </fieldset>
     <section className={panel+" space-y-3 text-sm"}>
-      <p>{dirty?"Unsaved changes "+changed.join(", "):"Saved version "+saved.version} · Checkout is offline</p>
-      {!valid && <p role="alert" className="text-red-600">Use positive prices. A yearly plan cannot cost more than twelve monthly payments. Check all edited regions.</p>}
+      <p>{dirty?"Unsaved pricing or limit changes "+changed.join(", "):"Saved version "+saved.version} · Checkout is offline</p>
+      {!valid && <p role="alert" className="text-red-600">Check limits (1–20 files, 1–10,000 links) and use positive prices. A yearly plan cannot cost more than twelve monthly payments. Check all edited regions.</p>}
       <div className="flex flex-wrap items-center gap-4">
         <button disabled={!valid||!dirty||busy||locked} className="rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white disabled:opacity-50">{busy?"Saving…":"Save changes"}</button>
         <button type="button" disabled={!dirty||busy} onClick={()=>{update(saved);setRevision(n=>n+1)}}>Discard changes</button>

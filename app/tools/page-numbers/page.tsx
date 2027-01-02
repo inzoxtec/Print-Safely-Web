@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Add Page Numbers to PDF Online Free - Stamp Page Numbers | SafelyPrint",
-    description: "Stamp customized page numbers onto your PDF documents online for free with 100% browser privacy.",
+    description: "Stamp customized page numbers onto your PDF documents online for free.",
     url: "https://printsafely.app/tools/page-numbers",
     type: "website",
     siteName: "SafelyPrint",

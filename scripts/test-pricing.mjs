@@ -59,3 +59,5 @@ assert.equal(amountMinor({...marketFor(ctx("DE")),catalog},"three"),200);
 for(const prices of [{IN:{free:1}},{US:{three:0}},{JP:{week:1.1}},{GB:{basic:100,basicYear:1201}},{XX:{week:50}}])
   assert(!pricing.validCatalog({...catalog,prices}));
 console.log("Passed custom regional prices, overrides and invalid values.");
+
+assert.throws(()=>billingQuote(ctx("IN"),"IN","basic",true,{...catalog,hidden:["basicYear"]}));

@@ -4,7 +4,7 @@ import MergePdf from "./MergePdf";
 
 export const metadata: Metadata = {
   title: "Merge PDF Online Free - Combine PDF Files Privately | SafelyPrint",
-  description: "Combine multiple PDF files into a single document online for free. Rearrange page order easily with 100% client-side browser privacy. No server uploads required.",
+  description: "Combine multiple PDF files into a single document online for free. Rearrange page order easily. No server uploads required.",
   keywords: [
     "merge pdf online free",
     "combine pdf files",
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Merge PDF Online Free - Combine PDF Files Privately | SafelyPrint",
-    description: "Combine multiple PDF documents into a single organized file online for free with 100% client-side privacy.",
+    description: "Combine multiple PDF documents into a single organized file online for free.",
     url: "https://printsafely.app/tools/merge-pdf",
     type: "website",
     siteName: "SafelyPrint",

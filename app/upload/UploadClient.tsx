@@ -3,10 +3,11 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { collection, doc, setDoc, query, where, getDocs, deleteDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import {takeFile} from "@/lib/forward-file";
+import {share} from "@/lib/share-client";
+import {QRCodeCanvas} from "qrcode.react";
 import { membership } from "@/lib/membership";
-import { plans, useServerPlans } from "@/lib/plans";
+import { plans } from "@/lib/plans";
 import { useAuth } from "@/context/AuthContext";
 import { compressImage, encryptFile, chunkString } from "@/lib/crypto";
 import Link from "next/link";
@@ -22,68 +23,51 @@ interface UploadedFileMetadata {
   totalChunks: number;
 }
 
+function LocalPreview({file}:{file:File}){
+  const preview=React.useRef<HTMLImageElement>(null);
+  useEffect(()=>{
+    const url=URL.createObjectURL(file);
+    if(preview.current)preview.current.src=url;
+    return ()=>URL.revokeObjectURL(url);
+  },[file]);
+  return <img ref={preview} alt={file.name} className="absolute inset-0 w-full h-full object-cover z-0 opacity-70 group-hover:scale-105 transition-transform"/>;
+}
+
 export default function UploadClient() {
-  const { user, usage, isPremium, loading: authLoading } = useAuth();
+  const {user}=useAuth();
+  return <AccountUpload key={user?.uid??"guest"}/>;
+}
+
+function AccountUpload() {
+  const mounted=React.useRef(false);
+  useEffect(()=>{
+    mounted.current=true;
+    return ()=>{mounted.current=false};
+  },[]);
+  const { user, usage, planUnavailable, isPremium, loading: authLoading } = useAuth();
   const router = useRouter();
 
-  const maxFiles = useServerPlans ? usage.files : isPremium ? 20 : 5;
+  const maxFiles = usage.files;
 
   // File lists state
   const [files, setFiles] = useState<File[]>([]);
   const [dragActive, setDragActive] = useState(false);
 
-  // 2. Load forwarded files from IndexedDB (Bypasses the 5MB sessionStorage quota limit!)
-  useEffect(() => {
-    const retrieveForwardedFile = async () => {
-      const openDb = (): Promise<IDBDatabase> => {
-        return new Promise((resolve) => {
-          const request = indexedDB.open("SafelyPrintDB", 1);
-          request.onupgradeneeded = (e: any) => {
-            const db = e.target.result;
-            if (!db.objectStoreNames.contains("forwarded_files")) {
-              db.createObjectStore("forwarded_files");
-            }
-          };
-          request.onsuccess = (e: any) => resolve(e.target.result);
-          request.onerror = () => resolve(null as any);
-        });
-      };
-
-      try {
-        const dbInstance = await openDb();
-        if (!dbInstance) return;
-        
-        const transaction = dbInstance.transaction("forwarded_files", "readonly");
-        const store = transaction.objectStore("forwarded_files");
-
-        const data: any = await new Promise((resolve) => {
-          const getRequest = store.get("active_forward");
-          getRequest.onsuccess = () => resolve(getRequest.result);
-          getRequest.onerror = () => resolve(null);
-        });
-
-        if (data && data.blob) {
-          const forwardedFile = new File([data.blob], data.name, { type: data.type });
-          setFiles((prev) => (prev.length === 0 ? [forwardedFile] : prev));
-
-          // Clear database record only once user is authenticated so it persists across login redirects!
-          if (user) {
-            const deleteTransaction = dbInstance.transaction("forwarded_files", "readwrite");
-            deleteTransaction.objectStore("forwarded_files").delete("active_forward");
-          }
-        }
-      } catch (err) {
-        console.warn("IndexedDB recovery failed:", err);
-      }
-    };
-
-    retrieveForwardedFile();
-  }, [user]);
+  useEffect(()=>{
+    if(!user)return;
+    let active=true;
+    // Defer consumption until the mounted effect survives React development remounts.
+    const timer=setTimeout(()=>{
+      takeFile(user.uid).then(file=>{
+        if(active&&file)setFiles(prev=>prev.length?prev:[file]);
+      }).catch(()=>{if(active)setError("Unable to restore the forwarded file. Select it again.")});
+    },0);
+    return ()=>{active=false;clearTimeout(timer)};
+  },[user]);
 
   // Configuration States
   const [expirationHours, setExpirationHours] = useState("24");
   const [printLimit, setPrintLimit] = useState(1);
-  const [usePin, setUsePin] = useState(false);
   const [pinCode, setPinCode] = useState("");
   const [useBlur, setUseBlur] = useState(false); // Screen Blur Preference
 
@@ -94,8 +78,29 @@ export default function UploadClient() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
+  const [expiresAt,setExpiresAt]=useState<number>();
   const [generatedLink, setGeneratedLink] = useState("");
   const [copied, setCopied] = useState(false);
+
+  useEffect(()=>{
+    if(!generatedLink || !expiresAt)return;
+    const clearExpired=()=>{
+      if(Date.now()<expiresAt)return;
+      setGeneratedLink("");
+      setExpiresAt(undefined);
+      setCopied(false);
+      setProgress(0);
+      setError("This link has expired. Select your files to create a new link.");
+    };
+    const timer=setTimeout(clearExpired,Math.max(0,expiresAt-Date.now()));
+    window.addEventListener("pageshow",clearExpired);
+    document.addEventListener("visibilitychange",clearExpired);
+    return ()=>{
+      clearTimeout(timer);
+      window.removeEventListener("pageshow",clearExpired);
+      document.removeEventListener("visibilitychange",clearExpired);
+    };
+  },[generatedLink,expiresAt]);
 
   // 1. Redirect if not logged in
   useEffect(() => {
@@ -103,63 +108,6 @@ export default function UploadClient() {
       router.push("/login");
     }
   }, [user, authLoading, router]);
-
-  // 2. Lazy Client-side Expiry Clean-up
-  useEffect(() => {
-    if (!user) return;
-
-    const runExpiredCleanup = async () => {
-      try {
-        const now = new Date();
-        const q = query(
-          collection(db, "documents"),
-          where("ownerUid", "==", user.uid),
-          where("status", "==", "active")
-        );
-
-        const querySnapshot = await getDocs(q);
-        
-        querySnapshot.forEach(async (documentDoc) => {
-          const data = documentDoc.data();
-          const expiresAt = data.expiresAt?.toDate ? data.expiresAt.toDate() : new Date(data.expiresAt);
-
-          if (now > expiresAt) {
-            const docId = data.docId;
-            console.log(`Cleaning up expired print link: ${docId}`);
-
-            // Delete all chunk documents for this expired package
-            const deletePromises: Promise<any>[] = [];
-            data.files.forEach((file: any, fileIndex: number) => {
-              for (let chunkIndex = 0; chunkIndex < file.totalChunks; chunkIndex++) {
-                const chunkRef = doc(db, "documents", docId, "chunks", `${fileIndex}_${chunkIndex}`);
-                deletePromises.push(deleteDoc(chunkRef));
-              }
-            });
-            await Promise.all(deletePromises);
-
-            // Erase keys and set status to expired
-            const clearedFiles = data.files.map((file: any) => ({
-              name: file.name,
-              type: file.type,
-              totalChunks: 0,
-              keyString: "",
-              ivString: ""
-            }));
-
-            await setDoc(doc(db, "documents", docId), {
-              ...data,
-              status: "expired",
-              files: clearedFiles
-            }, { merge: true });
-          }
-        });
-      } catch (err) {
-        console.error("Lazy cleanup error: ", err);
-      }
-    };
-
-    runExpiredCleanup();
-  }, [user]);
 
   // File Drag & Drop handlers
   const handleDrag = (e: React.DragEvent) => {
@@ -185,6 +133,7 @@ export default function UploadClient() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       addFilesToList(Array.from(e.target.files));
+      e.target.value="";
     }
   };
 
@@ -208,8 +157,8 @@ export default function UploadClient() {
         setError("Invalid format. Only PDF, images (JPG/PNG/WebP), and Word (DOCX) files are allowed.");
         continue;
       }
-      if (f.size > 10 * 1024 * 1024) {
-        setError("File is too large. Maximum file size is 10MB.");
+      if (!f.size || f.size > 10 * 1024 * 1024) {
+        setError("Choose a non-empty file up to 10 MB.");
         continue;
       }
       validFiles.push(f);
@@ -235,26 +184,28 @@ export default function UploadClient() {
   // Process & Chunked Upload to Firestore Logic
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (files.length === 0) return;
+    if (uploading || files.length === 0) return;
     if (!user) {
       router.push("/login?redirectTo=/upload&reason=forwarded_file");
       return;
     }
 
     setError("");
-    if (usePin && !/^\d{4,6}$/.test(pinCode)) return setError("Enter a 4 to 6 digit PIN.");
+    if (!/^\d{6}$/.test(pinCode)) return setError("Enter a six-digit PIN.");
     if (files.length > maxFiles) return setError("Too many files for your current plan.");
-    if (useServerPlans && !usage.available) return setError("No links left. Your next reset is " + new Date(usage.reset).toLocaleString());
+    if(planUnavailable)return setError("Plan unavailable. Please retry before uploading.");
+    if (!usage.available) return setError("No links left. Your next reset is " + new Date(usage.reset).toLocaleString());
     setUploading(true);
     setProgress(0);
 
     const filesMetadataArray: UploadedFileMetadata[] = [];
-    const docId = doc(collection(db, "documents")).id;
+    let docId = "";
 
     try {
-      if (useServerPlans) {
-        const {usage: verified} = await membership(user,"status");
-        if (!verified.available || files.length > verified.files) throw new Error("Check your remaining links and file limit.");
+      const {usage: verified} = await membership(user,"status");
+      if (!verified.available || files.length > verified.files) {
+        window.dispatchEvent(new Event("membership-changed"));
+        throw new Error("Your allowance changed. Check the updated file and link limits.");
       }
       // Step 1: Client-side Image compression for files > 1.5MB
       const processedFilesBlobs: Blob[] = [];
@@ -272,7 +223,10 @@ export default function UploadClient() {
       }
       setOptimizing(false);
 
-      // Step 2: Encrypt and upload chunks to Firestore subcollection
+      if(!mounted.current)return;
+      const draft=await share("begin",{sizes:processedFilesBlobs.map(f=>f.size),hours:Number(expirationHours),
+        printLimit,pin:pinCode,blur:useBlur},user);
+      docId=draft.id;
       let chunksUploadedSoFar = 0;
       
       for (let fileIndex = 0; fileIndex < processedFilesBlobs.length; fileIndex++) {
@@ -286,59 +240,45 @@ export default function UploadClient() {
         // Split base64 encrypted data string into ~900KB chunks
         const fileChunks = chunkString(encryptedDataStr);
 
-        const chunkPromises = fileChunks.map((chunk, chunkIndex) => {
-          const chunkRef = doc(db, "documents", docId, "chunks", `${fileIndex}_${chunkIndex}`);
-          return setDoc(chunkRef, {
-            fileIndex: fileIndex,
-            chunkIndex: chunkIndex,
-            data: chunk
-          });
-        });
-
-        await Promise.all(chunkPromises);
-        chunksUploadedSoFar += fileChunks.length;
+        for(let part=0;part<fileChunks.length;part++){
+          if(!mounted.current)throw Error("Upload interrupted.");
+          await share("part",{id:docId,index:fileIndex,part,data:fileChunks[part]},user);
+          chunksUploadedSoFar++;
+        }
         setProgress(Math.min(99, Math.round((chunksUploadedSoFar / (files.length * 2)) * 100)));
 
         // Keep metadata parameters (Key, IV vectors, chunk counts)
         filesMetadataArray.push({
-          name: originalFile.name,
-          type: originalFile.type,
+          name: originalFile.name.slice(0,255),
+          type: fileBlob.type,
           keyString: keyString,
           ivString: ivString,
           totalChunks: fileChunks.length
         });
       }
 
-      const pin = usePin ? pinCode : null;
-      if (useServerPlans) {
-        await membership(user,"publish",{
-          id:docId, files:filesMetadataArray, hours:Number(expirationHours),
-          printLimit, pin, blur:useBlur,
-        });
-      } else {
-        // Preserve the shared app's existing document structure and timestamp types.
-        const createdAt = new Date();
-        const expiresAt = new Date(createdAt.getTime()+Math.round(Number(expirationHours)*60)*60000);
-        await setDoc(doc(db,"documents",docId),{
-          docId,ownerUid:user.uid,files:filesMetadataArray,createdAt,expiresAt,
-          printLimit,printCount:0,pinCode:pin,blurEnabled:useBlur,status:"active",
-        });
-      }
-
+      // Encrypt file keys and names before publishing. Only the recipient gets the wrapping key.
+      const sealed=await encryptFile(new Blob([JSON.stringify(filesMetadataArray)]));
+      if(!mounted.current)throw Error("Upload interrupted.");
+      const published=await membership(user,"publish",{id:docId,manifest:sealed.encryptedDataStr,iv:sealed.ivString});
+      const fragment=new URLSearchParams({key:sealed.keyString,access:draft.token});
+      setExpiresAt(published.expiresAt);
+      setGeneratedLink(window.location.origin+"/p/"+docId+"#"+fragment.toString());
       setProgress(100);
-      const shareLink = `${window.location.origin}/p/${docId}`;
-      setGeneratedLink(shareLink);
+      setPinCode("");
+      setFiles([]);
       setUploading(false);
     } catch (err: any) {
-      console.error("Upload failure: ", err);
+      if(docId)await share("cancel",{id:docId},user).catch(()=>{});
       setError(err instanceof Error ? err.message : "Could not create a link. Please try again.");
       setUploading(false);
       setOptimizing(false);
     }
   };
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(generatedLink);
+  const copyToClipboard = async () => {
+    try{await navigator.clipboard.writeText(generatedLink)}
+    catch{setError("Select the full link and copy it manually.");return}
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -346,8 +286,10 @@ export default function UploadClient() {
   const resetForm = () => {
     setFiles([]);
     setGeneratedLink("");
+    setExpiresAt(undefined);
+    setCopied(false);
     setPinCode("");
-    setUsePin(false);
+
     setUseBlur(false);
     setProgress(0);
     setError("");
@@ -355,24 +297,19 @@ export default function UploadClient() {
   };
 
   const downloadQRCode = () => {
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(generatedLink)}`;
+    const canvas=document.getElementById("private-qr") as HTMLCanvasElement|null;
+    if(!canvas)return;
+    const qrUrl=canvas.toDataURL("image/png");
     const link = document.createElement("a");
     link.href = qrUrl;
-    link.target = "_blank";
+
     link.download = "safelyprint_qr.png";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
-  const getFilePreview = (file: File) => {
-    if (file.type.startsWith("image/")) {
-      return URL.createObjectURL(file);
-    }
-    return "";
-  };
-
-  if (authLoading) return null;
+  if (authLoading || !user) return null;
 
   return (
     <div className="min-h-screen w-full flex flex-col items-center justify-center bg-gradient-to-br from-blue-50/50 via-zinc-50 to-blue-100/30 dark:from-zinc-950 dark:via-zinc-900 dark:to-blue-950/20 px-4 py-12 transition-colors duration-300">
@@ -385,7 +322,7 @@ export default function UploadClient() {
         />
         
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 p-3 text-sm dark:bg-blue-950">
-          <span>{useServerPlans ? plans[usage.plan].name : isPremium ? "Premium" : "Free"} · {maxFiles} documents per link{useServerPlans && " · "+usage.available+" links left"}</span>
+          <span>{planUnavailable?"Unable to verify plan. Uploads paused.":plans[usage.plan].name+" · "+maxFiles+" documents per link · "+usage.available+" links left"}</span>
           <Link className="font-bold text-blue-600 dark:text-blue-300" href="/pricing">View plans</Link>
         </div>
 
@@ -395,10 +332,11 @@ export default function UploadClient() {
             Secure Link Generator
           </h2>
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Upload files and share a one-time print link & QR Code
+            Create a private print link and QR code
           </p>
         </div>
 
+        {!generatedLink && !planUnavailable && !usage.available && <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">No links left. Your allowance refreshes or ends on {new Date(usage.reset).toLocaleString()}. <Link className="underline" href="/pricing">View plans</Link></p>}
         {/* Error Alert */}
         {error && (
           <div className="bg-red-50 dark:bg-red-955/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 p-3 rounded-lg text-sm">
@@ -418,11 +356,7 @@ export default function UploadClient() {
             <div className="bg-blue-50/50 dark:bg-blue-950/10 border border-blue-200 dark:border-blue-800 rounded-xl p-5 text-center flex flex-col items-center gap-4">
               
               <div className="flex flex-col items-center gap-2">
-                <img 
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(generatedLink)}`}
-                  alt="Print QR Code"
-                  className="w-36 h-36 border border-zinc-200 dark:border-zinc-800 p-2 rounded-xl bg-white shadow-sm"
-                />
+                <QRCodeCanvas id="private-qr" value={generatedLink} size={400} marginSize={4} level="M" style={{width:200,height:200}} title="Private print QR code"/>
                 <button
                   type="button"
                   onClick={downloadQRCode}
@@ -434,10 +368,11 @@ export default function UploadClient() {
 
               <div className="text-center space-y-1">
                 <span className="text-sm font-semibold text-blue-600 dark:text-blue-400 block">
-                  Link & QR Generated!
+                  Link & QR generated
+                  {expiresAt&&<span className="block text-sm font-medium">Expires {new Date(expiresAt).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"long"})}</span>}
                 </span>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Printer shop can scan the QR code or visit the link to print. Link self-destructs after printing.
+                  Copy the full link now. It cannot be recovered from your dashboard. Send the PIN separately. Anyone with both can open the files.
                 </p>
               </div>
 
@@ -458,14 +393,11 @@ export default function UploadClient() {
             </div>
 
             <div className="flex gap-4">
-              <a
-                href={`https://wa.me/?text=${encodeURIComponent(`Here is my document link to print: ${generatedLink}`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 text-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm transition-all"
-              >
-                Share via WhatsApp
-              </a>
+              <button type="button" onClick={async()=>{
+                if(!navigator.share){copyToClipboard();return}
+                try{await navigator.share({title:"Private print link",text:generatedLink})}
+                catch(e){if(!(e instanceof DOMException && e.name==="AbortError"))setError("Use Copy to share the link.")}
+              }} className="flex-1 rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white">Share link</button>
               <button
                 onClick={resetForm}
                 className="flex-1 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-semibold py-2.5 rounded-xl text-sm transition-all"
@@ -525,7 +457,7 @@ export default function UploadClient() {
                 <div className="grid grid-cols-3 gap-3 max-h-60 overflow-y-auto pr-1">
                   {files.map((f, index) => {
                     const isImg = f.type.startsWith("image/");
-                    const imgUrl = isImg ? getFilePreview(f) : "";
+
 
                     return (
                       <div 
@@ -533,11 +465,7 @@ export default function UploadClient() {
                         className="group relative h-24 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 overflow-hidden flex flex-col justify-between p-2 text-[10px]"
                       >
                         {isImg ? (
-                          <img 
-                            src={imgUrl} 
-                            alt={f.name} 
-                            className="absolute inset-0 w-full h-full object-cover z-0 opacity-70 group-hover:scale-105 transition-transform" 
-                          />
+                          <LocalPreview file={f}/>
                         ) : (
                           <div className="absolute inset-0 z-0 flex flex-col items-center justify-center bg-zinc-100 dark:bg-zinc-900">
                             <span className="text-3xl">
@@ -582,8 +510,8 @@ export default function UploadClient() {
                   onChange={(e) => setExpirationHours(e.target.value)}
                   className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white text-sm rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                 >
-                  <option value="0.0166">1 Minute (Testing)</option>
-                  <option value="0.0833">5 Minutes (Testing)</option>
+                  <option value="0.0166">1 Minute</option>
+                  <option value="0.0833">5 Minutes</option>
                   <option value="1">1 Hour</option>
                   <option value="3">3 Hours</option>
                   <option value="6">6 Hours</option>
@@ -596,7 +524,7 @@ export default function UploadClient() {
 
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1">
-                  Print Limit (Attempts)
+                  Opening limit (1–5)
                 </label>
                 <input
                   type="number"
@@ -609,39 +537,26 @@ export default function UploadClient() {
               </div>
             </div>
 
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">Expiry starts when the link is created. Opening it later does not restart the timer. Each opening uses one session, even if printing is cancelled.</p>
             {/* Security configuration options (PIN & Blur Previews) */}
             <div className="border-t border-zinc-200/50 dark:border-zinc-800/50 pt-4 space-y-4">
               
-              {/* Optional Security PIN */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 block">Enable Link Security PIN</span>
-                  <span className="text-[10px] text-zinc-400">Require a passcode to view files</span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={usePin}
-                  onChange={(e) => setUsePin(e.target.checked)}
-                  className="h-4 w-4 text-blue-600 rounded border-zinc-300 focus:ring-blue-500 cursor-pointer"
-                />
-              </div>
-
-              {usePin && (
+              <label className="block space-y-2 text-sm font-semibold">Six-digit PIN · send separately
                 <input
                   type="password"
                   maxLength={6}
                   value={pinCode}
                   onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ""))}
-                  placeholder="Set 4-6 digit numeric PIN"
+                  inputMode="numeric" required autoComplete="off" placeholder="Set a six-digit PIN"
                   className="w-full px-3 py-2 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white text-sm rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                 />
-              )}
+              </label>
 
               {/* Blur Document Previews Checkbox */}
               <div className="flex items-center justify-between border-t border-zinc-200/30 pt-4">
                 <div>
                   <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 block">Blur Document Previews</span>
-                  <span className="text-[10px] text-zinc-400">Blurs document text on screen to block screenshotting</span>
+                  <span className="text-[10px] text-zinc-400">Blur the preview when the window loses focus</span>
                 </div>
                 <input
                   type="checkbox"
@@ -671,7 +586,7 @@ export default function UploadClient() {
             ) : (
               <button
                 type="submit"
-                disabled={files.length === 0}
+                disabled={files.length === 0 || uploading || planUnavailable || !usage.available || files.length > maxFiles}
                 className="w-full bg-blue-600 hover:bg-blue-700 active:scale-[0.98] disabled:opacity-50 disabled:scale-100 text-white font-semibold py-3 rounded-xl shadow-lg shadow-blue-500/20 dark:shadow-none hover:shadow-blue-500/30 transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 {!user ? (
@@ -690,38 +605,40 @@ export default function UploadClient() {
 
       {/* SEO Section & Schema for Secure Document Link Generation */}
       <ToolSeoSection
-        title="Secure Document Sharing - Print-Only Links & Leak Protection"
-        subtitle="Protect sensitive documents when printing at public print shops, client offices, or university centers. Generate self-destructing, print-only links with zero downloads."
+        title="Private print links"
+        subtitle="Choose a trusted recipient. You control new access, but a recipient can retain a copy."
         steps={[
-          { title: "Upload & Encrypt", desc: "Files are encrypted locally on your device using AES-256 military-grade encryption." },
-          { title: "Configure Security", desc: "Set print attempt limits, expiry duration, security PIN passcodes, or screen blur shields." },
-          { title: "Share Print Link & QR", desc: "Send the secure URL or QR code to the printer shop. Documents destruct after printing." }
+          { title: "Upload & Encrypt", desc: "Files are encrypted locally on your device using AES-256-GCM encryption." },
+          { title: "Configure Security", desc: "Choose the number of openings, expiry and six-digit PIN." },
+          { title: "Share Print Link & QR", desc: "Share the link or QR code with anyone. Send the six-digit PIN separately." }
         ]}
         features={[
-          { icon: "🛡️", title: "No Local File Downloads", desc: "Prevents print shops from saving your original PDF or document to their local disk." },
-          { icon: "🔐", title: "AES-256 Client Encryption", desc: "Your document keys are split and encrypted on your client device before transmission." },
-          { icon: "⌛", title: "Self-Destructing Links", desc: "Links automatically expire after a set time or after maximum print attempts are reached." }
+          { icon: "🛡️", title: "Limited access", desc: "Choose one to five openings. Viewing ends when the link expires or the session closes." },
+          { icon: "🔐", title: "AES-256 Client Encryption", desc: "Your browser encrypts the file names and keys before sending them." },
+          { icon: "⌛", title: "Link expiry", desc: "Links automatically expire after a set time or after maximum openings are reached." }
         ]}
         faqs={[
-          { question: "How does SafelyPrint prevent file downloads at print shops?", answer: "SafelyPrint renders document pages directly into HTML5 canvas elements within a restricted print viewer. Browser download buttons, right-click saving, and developer inspections are disabled." },
-          { question: "Can I set a PIN password for my print links?", answer: "Yes! You can enable optional numeric PIN passcodes to ensure only authorized recipients can view and print your files." },
-          { question: "What happens after the document is printed?", answer: "Once the document package reaches its maximum allowed print attempts, all encrypted file segments are permanently purged from the database." }
+          { question: "Do I need to choose a listed print shop?", answer: "No. Copy your link and send it to anyone via WhatsApp, email or another app. Send the six-digit PIN separately." },
+          { question: "Can someone keep a copy?", answer: "Yes. A recipient or print system may save a copy. Choose someone you trust with the document." },
+          { question: "Can I set a PIN password for my print links?", answer: "Every new website link requires a six-digit PIN. Send it separately from the link." },
+          { question: "What happens after the document is printed?", answer: "Each successful opening uses one session. New access stops at the limit or expiry. Server cleanup follows separately." }
         ]}
       />
 
       <ToolSeoSchema
         name="Secure Document Link Generator"
-        description="Share sensitive documents safely with print-only links. Prevent file downloads and PDF saving at print shops with client-side AES-256 encryption."
+        description="Use encrypted sharing, a PIN and time-limited print sessions."
         url="https://printsafely.app/upload"
         steps={[
           "Upload your PDF, DOCX, or Image files into the secure generator.",
-          "Set print limits, PIN protection, or blur shields.",
-          "Share the generated print link or QR code with the printing shop."
+          "Set the opening limit, expiry and PIN.",
+          "Share the link or QR code with your recipient and send the PIN separately."
         ]}
         faqs={[
-          { question: "How does SafelyPrint prevent file downloads at print shops?", answer: "SafelyPrint renders document pages directly into HTML5 canvas elements within a restricted print viewer. Browser download buttons, right-click saving, and developer inspections are disabled." },
-          { question: "Can I set a PIN password for my print links?", answer: "Yes! You can enable optional numeric PIN passcodes to ensure only authorized recipients can view and print your files." },
-          { question: "What happens after the document is printed?", answer: "Once the document package reaches its maximum allowed print attempts, all encrypted file segments are permanently purged from the database." }
+          { question: "Do I need to choose a listed print shop?", answer: "No. Copy your link and send it to anyone via WhatsApp, email or another app. Send the six-digit PIN separately." },
+          { question: "Can someone keep a copy?", answer: "Yes. A recipient or print system may save a copy. Choose someone you trust with the document." },
+          { question: "Can I set a PIN password for my print links?", answer: "Every new website link requires a six-digit PIN. Send it separately from the link." },
+          { question: "What happens after the document is printed?", answer: "Each successful opening uses one session. New access stops at the limit or expiry. Server cleanup follows separately." }
         ]}
       />
     </div>

@@ -8,13 +8,13 @@ import BreadcrumbSchema from "@/app/components/BreadcrumbSchema";
 
 export const metadata: Metadata = {
   title: "Privacy Policy - Client-Side Document Security | SafelyPrint",
-  description: "Learn how SafelyPrint protects your privacy. PDF tools process locally in browser memory with zero server file uploads.",
+  description: "Learn what stays in your browser, what is uploaded when you create a link, and when access ends.",
   alternates: {
     canonical: "https://printsafely.app/privacy",
   },
   openGraph: {
     title: "Privacy Policy - Client-Side Document Security | SafelyPrint",
-    description: "Your documents stay private. Local browser processing for PDF tools, client-side AES-256 cloud encryption for secure print links.",
+    description: "Explore the privacy controls for PDF editing, encrypted print links and recipient access.",
     url: "https://printsafely.app/privacy",
     type: "website",
     siteName: "SafelyPrint",
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Privacy Policy | SafelyPrint",
-    description: "Zero-knowledge document security and client-side browser privacy.",
+    description: "How print links, PINs and local PDF tools handle your information.",
   },
 };
 
@@ -65,8 +65,8 @@ export default function PrivacyPage() {
               At SafelyPrint, your document confidentiality is protected through two core engineering principles:
             </p>
             <ul className="list-disc list-inside space-y-1 text-xs text-blue-800 dark:text-blue-300/90 pl-1">
-              <li><strong>Offline PDF Tools:</strong> Zero Server File Uploads. PDF editing, merging, splitting, signing, and converting execute locally inside your browser memory (`RAM`). Your files do not leave your device.</li>
-              <li><strong>Secure Print Links:</strong> End-to-End Client Encryption. Documents are encrypted on your device using Web Crypto AES-256 prior to cloud transmission. Decryption keys remain exclusively in your URL link hash (`#key=...`).</li>
+              <li><strong>Offline PDF Tools:</strong> PDF editing runs in the browser. If you choose to create a print link, the website uploads encrypted files.</li>
+              <li><strong>Secure Print Links:</strong>  Documents are encrypted on your device using Web Crypto AES-256 prior to cloud transmission. The website places the package key in the link fragment.</li>
             </ul>
           </div>
 
@@ -82,7 +82,7 @@ export default function PrivacyPage() {
             <ul className="list-disc list-inside space-y-1.5 pl-2 text-zinc-600 dark:text-zinc-400 text-xs">
               <li>No document data is uploaded to remote servers or external databases during PDF utility execution.</li>
               <li>Rendering, vector manipulation, OCR text extraction, and page sorting execute in local browser RAM.</li>
-              <li>Closing your browser tab immediately releases all temporary memory allocations.</li>
+              <li>Sending a file from a tool to the upload form can temporarily store it in the browser. Clear site data on shared computers.</li>
             </ul>
           </section>
 
@@ -97,9 +97,9 @@ export default function PrivacyPage() {
             </p>
             <ul className="list-disc list-inside space-y-1.5 pl-2 text-zinc-600 dark:text-zinc-400 text-xs">
               <li><strong>Client-Side AES-256 Encryption:</strong> Documents are encrypted on your device using Web Crypto AES-256-GCM prior to cloud dispatch.</li>
-              <li><strong>Zero-Knowledge Key Storage:</strong> Encryption keys reside strictly within your link hash fragment (`#key=...`), keeping content unreadable on servers.</li>
-              <li><strong>Anti-Download Protection:</strong> Recipient view pages render documents in secure canvas sandboxes with disabled context menus, disabled download triggers, and anti-save barriers.</li>
-              <li><strong>Self-Destructing Lifecycle:</strong> Once printed or upon link expiration (up to 24 hours), document payloads are permanently purged from encrypted cloud storage.</li>
+              <li><strong>Link keys</strong> The full website link contains a key needed to open the encrypted files. Keep it private.</li>
+              <li><strong>Recipient devices</strong> may retain copies, including screenshots, temporary files or print queue data.</li>
+              <li><strong>Website sessions</strong> use the time remaining until the expiry chosen by the sender. Opening a link does not restart the timer. Expiry or revocation blocks further server reads. A recipient may already have a copy. Encrypted chunks are queued for deletion, which may be delayed.</li>
             </ul>
           </section>
 
@@ -134,7 +134,8 @@ export default function PrivacyPage() {
                 <a className="underline" href="https://policies.google.com/technologies/partner-sites">Google’s use of data</a> or manage personalization in{" "}
                 <a className="underline" href="https://myadcenter.google.com/">My Ad Center</a>.
               </li>
-              <li><strong>Google Firebase Cloud Storage:</strong> Used exclusively to host short-lived encrypted print payloads with self-destructing lifecycles.</li>
+              <li><strong>Firebase App Check</strong> uses Google reCAPTCHA Enterprise to help detect abuse. Google may process device and browser information for this purpose. See the <a className="underline" href="https://policies.google.com/privacy">Google Privacy Policy</a> and <a className="underline" href="https://policies.google.com/terms">Terms of Service</a>.</li>
+              <li><strong>Cloud Firestore</strong> stores encrypted website packages, file sizes, owner IDs, PIN verifiers and access counts. A PIN is sent to the server for verification. Share it separately from the link.</li>
               <li><strong>SafelyPrint Chrome Extension:</strong> Interfaces directly with Windows hardware printers (`win32print`) without saving spool copies to local disk.</li>
             </ul>
           </section>

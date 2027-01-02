@@ -6,10 +6,4 @@ export const metadata: Metadata = {
   description: "Log in to your SafelyPrint account to manage secure document links.",
 };
 
-export default function LoginLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return <>{children}</>;
-}
+export {default} from "../components/PrivateLayout";

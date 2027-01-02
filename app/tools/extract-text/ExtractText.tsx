@@ -4,8 +4,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import ToolLayout from "@/app/components/ToolLayout";
 
 export default function ExtractText() {
@@ -19,28 +17,6 @@ export default function ExtractText() {
   const [isScanned, setIsScanned] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [isPremium, setIsPremium] = useState(false);
-
-  // Sync plan status from Firestore
-  useEffect(() => {
-    if (!user) return;
-    const fetchUserPlan = async () => {
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          const activePlans = ["premium", "starter", "pro", "advanced"];
-          if (activePlans.includes(userData.plan)) {
-            setIsPremium(true);
-          }
-        }
-      } catch (err) {
-        console.warn(err);
-      }
-    };
-    fetchUserPlan();
-  }, [user]);
 
   const loadPdfJS = async () => {
     if ((window as any).pdfjsLib) return (window as any).pdfjsLib;
@@ -100,7 +76,7 @@ export default function ExtractText() {
         // PDF flow: Try fast digital text extraction first
         const pdfjs: any = await loadPdfJS();
         const arrayBuffer = await file.arrayBuffer();
-        const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+        const pdf = await pdfjs.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
         const totalPages = pdf.numPages;
         
         let parsedText = "";

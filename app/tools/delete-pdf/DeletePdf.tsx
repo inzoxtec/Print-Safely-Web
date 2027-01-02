@@ -56,7 +56,7 @@ export default function DeletePdf() {
     try {
       const pdfjs: any = await loadPdfJS();
       const arrayBuffer = await selectedFile.arrayBuffer();
-      const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+      const pdf = await pdfjs.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
       const count = pdf.numPages;
 
       const thumbs: PageThumbnail[] = [];
@@ -125,30 +125,9 @@ export default function DeletePdf() {
     const name = `Modified_${file?.name}`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";
@@ -174,7 +153,7 @@ export default function DeletePdf() {
           <i className="ri-delete-bin-6-line text-blue-600 dark:text-blue-500"></i> Delete PDF Pages
         </h1>
         <p className="text-sm text-zinc-700 dark:text-zinc-400">
-          Select and remove unwanted pages from your PDF file visually in the browser window. Zero upload trace on our servers.
+          Select and remove unwanted pages from your PDF file visually in the browser window. Page removal runs locally.
         </p>
       </div>
 

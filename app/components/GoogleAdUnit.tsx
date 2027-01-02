@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ADS_CONFIG, canServeAds } from "@/lib/config/ads";
+import {pageZone} from "@/lib/page-zone";
 import GoogleAdScript from "./GoogleAdScript";
 
 declare global {
@@ -11,7 +12,7 @@ declare global {
 }
 
 const subscribe = () => () => {};
-const liveHost = () => canServeAds(window.location.hostname);
+const liveHost = () => pageZone(window.location.pathname)==="tools" && canServeAds(window.location.hostname);
 const serverSnapshot = () => false;
 
 export default function GoogleAdUnit() {

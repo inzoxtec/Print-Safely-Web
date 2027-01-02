@@ -4,8 +4,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import ToolSeoSection from "@/app/components/ToolSeoSection";
 import ToolSeoSchema from "@/app/components/ToolSeoSchema";
 import ToolLayout from "@/app/components/ToolLayout";
@@ -18,27 +16,6 @@ export default function GrayscalePdf() {
   const [outputBlob, setOutputBlob] = useState<Blob | null>(null);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [isPremium, setIsPremium] = useState(false);
-
-  useEffect(() => {
-    if (!user) return;
-    const fetchUserPlan = async () => {
-      try {
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const userData = userSnap.data();
-          const activePlans = ["premium", "starter", "pro", "advanced"];
-          if (activePlans.includes(userData.plan)) {
-            setIsPremium(true);
-          }
-        }
-      } catch (err) {
-        console.warn(err);
-      }
-    };
-    fetchUserPlan();
-  }, [user]);
 
   const loadPdfJS = async () => {
     if ((window as any).pdfjsLib) return (window as any).pdfjsLib;
@@ -82,7 +59,7 @@ export default function GrayscalePdf() {
 
       setProgressMsg("Reading document stream...");
       const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+      const pdf = await pdfjs.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
       const totalPages = pdf.numPages;
 
       const grayscalePdfDoc = await PDFLibInstance.PDFDocument.create();
@@ -148,30 +125,9 @@ export default function GrayscalePdf() {
     const name = `${file?.name?.split(".")[0]}_grayscale.pdf`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";
@@ -316,7 +272,7 @@ export default function GrayscalePdf() {
         ]}
         features={[
           { icon: "⚡", title: "Instant Conversion", desc: "Converts pages to monochrome locally inside your web browser." },
-          { icon: "🔒", title: "100% Private", desc: "Your document is processed in-memory with zero file uploads." },
+          { icon: "🔒", title: "Local processing", desc: "Your document is processed in-memory with zero file uploads." },
           { icon: "🖨️", title: "Ink Saver", desc: "Reduces colored toner usage when printing at print shops or home." }
         ]}
         faqs={[
@@ -326,7 +282,7 @@ export default function GrayscalePdf() {
       />
       <ToolSeoSchema
         name="Convert PDF to Grayscale Online Free"
-        description="Convert colorful PDF documents into 100% black & white grayscale to save printer ink."
+        description="Convert colorful PDF documents into grayscale to save printer ink."
         url="https://printsafely.app/tools/grayscale-pdf"
         steps={[
           "Upload a PDF file into the converter sandbox.",

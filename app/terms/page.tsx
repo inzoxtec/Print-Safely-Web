@@ -92,7 +92,7 @@ export default function TermsPage() {
               Document Ownership & User Responsibilities
             </h2>
             <p>
-              You retain full 100% ownership of all documents, images, and content processed through SafelyPrint. SafelyPrint claims no intellectual property rights over any file or data you upload or process locally.
+              You retain ownership of all documents, images, and content processed through SafelyPrint. SafelyPrint claims no intellectual property rights over any file or data you upload or process locally.
             </p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Users are responsible for verifying document accuracy prior to printing and ensuring that documents shared via secure link comply with applicable privacy laws and third-party confidentiality obligations.
@@ -103,10 +103,10 @@ export default function TermsPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white text-xs font-black">4</span>
-              Secure Print Link Expiration & Self-Destruct
+              Print link expiry and cleanup
             </h2>
             <p>
-              Documents shared via <Link href="/upload" className="text-blue-600 dark:text-blue-400 hover:underline font-semibold">Secure Print Link</Link> are governed by automatic self-destruct mechanisms. Upon reaching the designated print limit, PIN threshold, or time limit (up to 24 hours), encrypted payloads are permanently deleted from cloud storage.
+              Documents shared via <Link href="/upload" className="text-blue-600 dark:text-blue-400 hover:underline font-semibold">Secure Print Link</Link> expire at the time the sender selects, up to 24 hours from creation. The opening limit and PIN lock can prevent further openings sooner. Server cleanup runs separately. Expiration cannot remove copies already received by a person or printer.
             </p>
           </section>
 

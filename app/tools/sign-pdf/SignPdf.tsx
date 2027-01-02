@@ -4,8 +4,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import ToolSeoSection from "@/app/components/ToolSeoSection";
 import ToolSeoSchema from "@/app/components/ToolSeoSchema";
 import ToolLayout from "@/app/components/ToolLayout";
@@ -38,7 +36,6 @@ const SIGN_FONTS = [
 export default function SignPdf() {
   const { user } = useAuth();
   const [file, setFile] = useState<File | null>(null);
-  const [isPremium, setIsPremium] = useState(false);
 
   // Modal & Workspace UI States
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -81,29 +78,6 @@ export default function SignPdf() {
       document.head.removeChild(link);
     };
   }, []);
-
-  // Sync plan status from Firestore
-  useEffect(() => {
-    if (user) {
-      const fetchUserData = async () => {
-        try {
-          const userRef = doc(db, "users", user.uid);
-          const userSnap = await getDoc(userRef);
-          if (userSnap.exists()) {
-            const userData = userSnap.data();
-            setTypedName(userData.name || user.displayName || "");
-            const activePlans = ["premium", "starter", "pro", "advanced"];
-            if (activePlans.includes(userData.plan)) {
-              setIsPremium(true);
-            }
-          }
-        } catch (err) {
-          console.warn(err);
-        }
-      };
-      fetchUserData();
-    }
-  }, [user]);
 
   // Bind Shortcuts (Esc for Fullscreen exit)
   useEffect(() => {
@@ -165,7 +139,7 @@ export default function SignPdf() {
       const activePdfJs = await loadPdfjs();
       setProgressMsg("Rendering document pages...");
       const arrayBuffer = await selectedFile.arrayBuffer();
-      const loadingTask = activePdfJs.getDocument({ data: arrayBuffer });
+      const loadingTask = activePdfJs.getDocument({ data: arrayBuffer, isEvalSupported: false });
       const pdf = await loadingTask.promise;
       const pagesCount = pdf.numPages;
       const pagesData: PageImage[] = [];
@@ -528,30 +502,9 @@ export default function SignPdf() {
     const name = `Signed_${file?.name}`;
     const type = "application/pdf";
 
-    const openDb = (): Promise<IDBDatabase> => {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open("SafelyPrintDB", 1);
-        request.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("forwarded_files")) {
-            db.createObjectStore("forwarded_files");
-          }
-        };
-        request.onsuccess = (e: any) => resolve(e.target.result);
-        request.onerror = (e: any) => reject(e.target.error);
-      });
-    };
-
     try {
-      const dbInstance = await openDb();
-      const transaction = dbInstance.transaction("forwarded_files", "readwrite");
-      const store = transaction.objectStore("forwarded_files");
-
-      await new Promise<void>((resolve, reject) => {
-        const putRequest = store.put({ name, blob: outputBlob, type, timestamp: Date.now() }, "active_forward");
-        putRequest.onsuccess = () => resolve();
-        putRequest.onerror = () => reject(putRequest.error);
-      });
+      const {forwardFile}=await import("@/lib/forward-file");
+      await forwardFile(outputBlob,name,type,user?.uid);
 
       if (user) {
         window.location.href = "/upload";
@@ -590,7 +543,7 @@ export default function SignPdf() {
                   )}
                 </h1>
                 <p className="text-sm text-zinc-700 dark:text-zinc-400">
-                  Stamp signatures, initials, or handwriting onto PDF layouts offline in RAM. Keep documents 100% private.
+                  Stamp signatures, initials, or handwriting onto PDF layouts offline in RAM. Review the signed file before sharing.
                 </p>
               </div>
             </div>
@@ -848,19 +801,19 @@ export default function SignPdf() {
           )}
       <ToolSeoSection
         title="Sign PDF Online Free - Fill & Sign PDFs Privately"
-        subtitle="Create electronic signatures by drawing, typing cursive signatures, or uploading image signatures. 100% client-side privacy with no cloud uploads."
+        subtitle="Create electronic signatures by drawing, typing cursive signatures, or uploading image signatures. Signing runs in your browser."
         steps={[
-          { title: "Upload PDF", desc: "Select or drag your PDF file. Files process 100% locally in your browser memory." },
+          { title: "Upload PDF", desc: "Select or drag your PDF file. Files process locally in your browser memory." },
           { title: "Create Signature", desc: "Draw with mouse/touch, type your name in cursive fonts, or upload a signature PNG." },
           { title: "Place & Download", desc: "Position the signature stamp anywhere on your pages and download your signed PDF instantly." }
         ]}
         features={[
-          { icon: "🔒", title: "100% Client-Side Privacy", desc: "Your files never leave your computer. Signing is processed completely inside your browser." },
+          { icon: "🔒", title: "Local processing", desc: "Sign in your browser and choose where to save the result." },
           { icon: "✍️", title: "Multiple Signature Types", desc: "Draw with touch/mouse, type cursive signatures, or upload transparent PNG signature stamps." },
           { icon: "⚡", title: "Instant & Free", desc: "No registration required, no subscription paywalls, and no digital watermarks on your signed files." }
         ]}
         faqs={[
-          { question: "Is it free to sign PDFs online with SafelyPrint?", answer: "Yes! SafelyPrint is 100% free with no hidden charges, trial limits, or document quotas." },
+          { question: "Is it free to sign PDFs online with SafelyPrint?", answer: "Yes! Signing is free. Print links have separate plan limits." },
           { question: "Are my documents uploaded to a remote server?", answer: "No. Unlike other tools, SafelyPrint processes PDF signing entirely in your browser using local JavaScript. Your sensitive documents are never uploaded to any server." },
           { question: "Is an electronic signature created with SafelyPrint legally valid?", answer: "Yes. Electronic signatures added to PDFs are widely accepted for business agreements, receipts, non-disclosure agreements, and general forms." }
         ]}
@@ -875,7 +828,7 @@ export default function SignPdf() {
           "Position the signature on your PDF pages and download the signed document."
         ]}
         faqs={[
-          { question: "Is it free to sign PDFs online with SafelyPrint?", answer: "Yes! SafelyPrint is 100% free with no hidden charges, trial limits, or document quotas." },
+          { question: "Is it free to sign PDFs online with SafelyPrint?", answer: "Yes! Signing is free. Print links have separate plan limits." },
           { question: "Are my documents uploaded to a remote server?", answer: "No. Unlike other tools, SafelyPrint processes PDF signing entirely in your browser using local JavaScript. Your sensitive documents are never uploaded to any server." },
           { question: "Is an electronic signature created with SafelyPrint legally valid?", answer: "Yes. Electronic signatures added to PDFs are widely accepted for business agreements, receipts, non-disclosure agreements, and general forms." }
         ]}

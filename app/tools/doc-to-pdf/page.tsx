@@ -3,14 +3,14 @@ import DocxToPdf from "./DocxToPdf";
 
 export const metadata: Metadata = {
   title: "Convert Word DOCX to PDF Online Free | SafelyPrint",
-  description: "Convert your Microsoft Word (.docx) files into standard PDF documents directly in your browser online for free with 100% privacy. No server uploads required.",
+  description: "Convert your Microsoft Word (.docx) files into standard PDF documents directly in your browser online for free. No server uploads required.",
   keywords: ["convert docx to pdf", "word to pdf offline", "docx to pdf local", "secure word converter", "pdf tools offline"],
   alternates: {
     canonical: "https://printsafely.app/tools/doc-to-pdf",
   },
   openGraph: {
     title: "Convert Word DOCX to PDF Online Free | SafelyPrint",
-    description: "Convert Microsoft Word documents to clean PDF files online for free with 100% browser privacy.",
+    description: "Convert Microsoft Word documents to clean PDF files online for free.",
     url: "https://printsafely.app/tools/doc-to-pdf",
     type: "website",
     siteName: "SafelyPrint",

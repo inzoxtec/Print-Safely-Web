@@ -2,10 +2,9 @@
 "use client";
 
 import React, { useEffect, useState, useRef, Suspense } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { doc, getDoc, updateDoc, deleteDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import { decryptFile } from "@/lib/crypto";
+import { useParams } from "next/navigation";
+import {PinRetryError,share} from "@/lib/share-client";
+import {decryptBytes,decryptFile} from "@/lib/crypto";
 import Link from "next/link";
 import { useSafelyPrintExtension, EXTENSION_ID } from "@/app/hooks/useSafelyPrintExtension";
 import PrintSetupModal, { PrintSettings } from "@/app/components/PrintSetupModal";
@@ -13,26 +12,37 @@ import PrintSetupModal, { PrintSettings } from "@/app/components/PrintSetupModal
 interface FileItem {
   name: string;
   type: string;
-  keyString: string;
-  ivString: string;
-  totalChunks: number;
+
   decryptedUrl?: string;
 }
 
 function SecurePrintPageContent() {
   const params = useParams();
-  const router = useRouter();
+
   const docId = params.id as string;
 
   const [loading, setLoading] = useState(true);
   const [loadingProgress, setLoadingProgress] = useState("");
   const [error, setError] = useState("");
-  const [docData, setDocData] = useState<any>(null);
+  const [docData,setDocData]=useState({printCount:0,printLimit:1,blurEnabled:false});
   
   // Security PIN states
   const [pinRequired, setPinRequired] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
+  const [retryAt,setRetryAt]=useState(0);
+  const [waitSeconds,setWaitSeconds]=useState(0);
+  useEffect(()=>{
+    if(!retryAt)return;
+    const tick=()=>{
+      const left=Math.max(0,Math.ceil((retryAt-Date.now())/1000));
+      setWaitSeconds(left);
+      if(!left)setRetryAt(0);
+    };
+    tick();
+    const timer=window.setInterval(tick,250);
+    return ()=>window.clearInterval(timer);
+  },[retryAt]);
   
   // Render / Display states
   const [authorized, setAuthorized] = useState(false);
@@ -70,219 +80,154 @@ function SecurePrintPageContent() {
     loadPdfJS();
   }, []);
 
-  // Shared Document Deletion Helper (Clears Firestore space instantly)
-  const destroyDocumentData = async (targetDocData = docData) => {
-    // Safety check: If targetDocData is a React click event, default to docData
-    const finalData = (targetDocData && typeof targetDocData === "object" && "files" in targetDocData) 
-      ? targetDocData 
-      : docData;
-
-    if (!finalData) return;
-    
-    setLoading(true);
-    setLoadingProgress("Securely erasing document content from database...");
-    
-    const docRef = doc(db, "documents", docId);
-    
-    // 1. Delete all chunk documents defensively
-    try {
-      const deletePromises: Promise<any>[] = [];
-      finalData.files.forEach((file: any, fileIndex: number) => {
-        for (let chunkIndex = 0; chunkIndex < file.totalChunks; chunkIndex++) {
-          const chunkRef = doc(db, "documents", docId, "chunks", `${fileIndex}_${chunkIndex}`);
-          deletePromises.push(
-            deleteDoc(chunkRef).catch((err) => console.warn(`Failed to delete chunk ${fileIndex}_${chunkIndex}:`, err))
-          );
-        }
-      });
-      await Promise.all(deletePromises);
-    } catch (err) {
-      console.warn("Error during chunk deletion loop:", err);
+  const fragment=useRef("");
+  const controller=useRef<AbortController|null>(null);
+  const urls=useRef<string[]>([]);
+  const deadline=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const session=useRef("");
+  const [expiresAt,setExpiresAt]=useState<number>();
+  const endsAt=useRef(0);
+  const checking=useRef<Promise<boolean>|null>(null);
+  const release=React.useCallback(()=>{
+    controller.current?.abort();
+    if(deadline.current)clearTimeout(deadline.current);
+    for(const url of urls.current)URL.revokeObjectURL(url);
+    urls.current=[];
+    const credential=session.current;
+    session.current="";
+    if(credential)void share("finish",{id:docId,session:credential}).catch(()=>{});
+  },[docId]);
+  const destroyDocumentData=React.useCallback(()=>{
+    release();
+    fragment.current="";
+    setPrintStatusMessage(null);setPdfPageCounts({});setExpiresAt(undefined);
+    setPinInput("");setAuthorized(false);setDecryptedFiles([]);setLoading(false);
+    setError("This viewing session has ended. Reopen the original link if access remains.");
+  },[release]);
+  useEffect(()=>{
+    if(location.hash){
+      fragment.current=location.hash.slice(1);
+      history.replaceState(history.state,"",location.pathname);
     }
+    if(!fragment.current)setError("A complete private link is required. Ask the sender for a new website link.");
+    setPinRequired(true);setLoading(false);
+    window.addEventListener("pagehide",destroyDocumentData);
+    return ()=>{window.removeEventListener("pagehide",destroyDocumentData);release()};
+  },[destroyDocumentData,release]);
 
-    // 2. Delete the main document defensively (purges the entire print job)
-    try {
-      await deleteDoc(docRef);
-    } catch (err) {
-      console.warn("Failed to delete main document in Firestore:", err);
+  const verifyViewing=React.useCallback(()=>{
+    const credential=session.current;
+    if(!credential)return Promise.resolve(false);
+    if(performance.now()>=endsAt.current){
+      destroyDocumentData();
+      return Promise.resolve(false);
     }
+    if(checking.current)return checking.current;
+    const started=performance.now();
+    checking.current=share("check",{id:docId,session:credential},undefined,AbortSignal.timeout(10000))
+      .then(result=>{
+        if(session.current!==credential)return false;
+        const remaining=Number(result.remainingMs);
+        if(!Number.isFinite(remaining))throw Error();
+        endsAt.current=Math.min(endsAt.current,started+remaining);
+        const left=endsAt.current-performance.now();
+        if(left<=0)throw Error();
+        if(deadline.current)clearTimeout(deadline.current);
+        deadline.current=setTimeout(destroyDocumentData,left);
+        return true;
+      }).catch(()=>{
+        if(session.current===credential)destroyDocumentData();
+        return false;
+      }).finally(()=>{checking.current=null});
+    return checking.current;
+  },[docId,destroyDocumentData]);
 
-    // 3. WIPE local files and LOCK UI
-    setDecryptedFiles([]);
-    setDocData(null);
-    setError("This secure print link has been printed and deleted.");
-    setLoading(false);
-  };
-
-  // 1. Fetch Document Metadata & Perform Active Purges
-  useEffect(() => {
-    if (!docId) return;
-
-    const fetchMetadata = async () => {
-      try {
-        const docRef = doc(db, "documents", docId);
-        const docSnap = await getDoc(docRef);
-
-        if (!docSnap.exists()) {
-          setError("Document link not found or has been deleted.");
-          setLoading(false);
-          return;
-        }
-
-        const data = docSnap.data();
-
-        // 1. Check expiration & PURGE if expired
-        const now = new Date();
-        const expiresAt = data.expiresAt?.toDate ? data.expiresAt.toDate() : new Date(data.expiresAt);
-        if (now > expiresAt) {
-          setError("This secure print link has expired.");
-          await destroyDocumentData(data);
-          return;
-        }
-
-        // 2. Check print limits & PURGE if exceeded
-        if (data.printCount >= data.printLimit || data.status === "printed") {
-          setError("This document package has reached its maximum print attempts.");
-          await destroyDocumentData(data);
-          return;
-        }
-
-        setDocData(data);
-
-        // Check PIN requirement
-        if (data.pinCode) {
-          setPinRequired(true);
-        } else {
-          setPinRequired(false);
-        }
-      } catch (err: any) {
-        console.error(err);
-        setError("An error occurred while loading this page.");
-      } finally {
-        setLoading(false);
-      }
+  useEffect(()=>{
+    if(!authorized)return;
+    const check=()=>{if(!document.hidden)void verifyViewing()};
+    const timer=setInterval(check,60000);
+    document.addEventListener("visibilitychange",check);
+    window.addEventListener("focus",check);
+    window.addEventListener("offline",destroyDocumentData);
+    return ()=>{
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange",check);
+      window.removeEventListener("focus",check);
+      window.removeEventListener("offline",destroyDocumentData);
     };
+  },[authorized,verifyViewing,destroyDocumentData]);
 
-    fetchMetadata();
-  }, [docId]);
-
-  // 2. Validate PIN Code & Start Print Session
-  const handlePinSubmit = async (e: React.FormEvent) => {
+  const handlePinSubmit=async(e:React.FormEvent)=>{
     e.preventDefault();
-    setPinError("");
-
-    if (pinInput === docData.pinCode) {
-      await startPrintSession();
-    } else {
-      setPinError("Incorrect PIN. Please ask the document owner.");
-    }
-  };
-
-  // 3. Start Print Session (Increments attempt count once on session start)
-  const startPrintSession = async () => {
-    try {
-      const nextPrintCount = docData.printCount + 1;
-      const docRef = doc(db, "documents", docId);
-
-      await updateDoc(docRef, {
-        printCount: nextPrintCount,
-        status: nextPrintCount >= docData.printLimit ? "printed" : "active"
-      });
-
-      setDocData((prev: any) => ({
-        ...prev,
-        printCount: nextPrintCount
-      }));
-
-      setPrintStatusMessage(
-        `Print session started. Attempt ${nextPrintCount} of ${docData.printLimit} consumed.`
-      );
-
-      setAuthorized(true);
-      setPinRequired(false);
-        // NEW: Only open the modal if they haven't accepted it in this browser tab session
-      const hasAccepted = sessionStorage.getItem(`safelyprint_terms_${docId}`);
-      if (hasAccepted !== "true") {
-        setShowTermsModal(true);
-      }
-    } catch (err) {
-      console.error("Failed to start print session: ", err);
-      setPinError("Failed to initiate secure connection. Please try again.");
-    }
-  };
-
-  // Trigger print session automatically if no PIN is required
-  useEffect(() => {
-    if (docData && !docData.pinCode && !authorized && !loading) {
-      startPrintSession();
-    }
-  }, [docData, authorized, loading]);
-
-  // 4. Fetch, Reassemble, and Decrypt Chunks
-  useEffect(() => {
-    if (!authorized || !docData) return;
-
-    const fetchAndDecryptAll = async () => {
-      setLoading(true);
-      setError("");
-      const filesList: FileItem[] = docData.files || [];
-      const decryptedResults: FileItem[] = [];
-
-      try {
-        for (let fileIndex = 0; fileIndex < filesList.length; fileIndex++) {
-          const file = filesList[fileIndex];
-          setLoadingProgress(`Loading file ${fileIndex + 1} of ${filesList.length}...`);
-          
-          const chunkStrings: string[] = [];
-
-          // Download chunks
-          for (let chunkIndex = 0; chunkIndex < file.totalChunks; chunkIndex++) {
-            const chunkRef = doc(db, "documents", docId, "chunks", `${fileIndex}_${chunkIndex}`);
-            const chunkSnap = await getDoc(chunkRef);
-            
-            if (!chunkSnap.exists()) {
-              throw new Error(`Missing document segment ${chunkIndex} for ${file.name}`);
-            }
-            
-            chunkStrings.push(chunkSnap.data().data);
-          }
-
-          const fullEncryptedData = chunkStrings.join("");
-
-          // Decrypt in memory (Web Crypto AES-256)
-          const decryptedUrl = await decryptFile(
-            fullEncryptedData,
-            file.keyString,
-            file.ivString,
-            file.type
-          );
-
-          decryptedResults.push({
-            ...file,
-            decryptedUrl: decryptedUrl
-          });
+    if(retryAt>Date.now() || controller.current || !/^[0-9]{6}$/.test(pinInput))return;
+    const params=new URLSearchParams(fragment.current);
+    const key=params.get("key"),token=params.get("access");
+    if(!key||!token){setError("Incomplete link. Ask for a new one.");return}
+    const abort=new AbortController();
+    controller.current=abort;
+    const {signal}=abort;
+    setPinError("");setLoadingProgress("Verifying access…");setLoading(true);
+    try{
+      const started=performance.now();
+      const result=await share("open",{id:docId,token,pin:pinInput},undefined,signal);
+      if(signal.aborted)return;
+      session.current=result.session;
+      fragment.current="";
+      endsAt.current=started+Number(result.remainingMs);
+      const timeout=endsAt.current-performance.now();
+      setExpiresAt(result.until);
+      if(!Number.isFinite(timeout)||timeout<=0){destroyDocumentData();return}
+      deadline.current=setTimeout(destroyDocumentData,timeout);
+      const manifest=JSON.parse(new TextDecoder().decode(await decryptBytes(result.manifest,key,result.iv)));
+      if(!Array.isArray(manifest)||manifest.length!==result.parts.length||manifest.length>20)throw Error();
+      const files:FileItem[]=[];
+      for(let index=0;index<manifest.length;index++){
+        const file=manifest[index];
+        if(typeof file.name!=="string"||file.name.length>512||file.totalChunks!==result.parts[index]||
+          !["application/pdf","image/png","image/jpeg","image/gif","image/webp","application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(file.type))throw Error();
+        setLoadingProgress("Decrypting "+(index+1)+" of "+manifest.length+"…");
+        const chunks:string[]=[];
+        for(let part=0;part<file.totalChunks;part++){
+          const block=await share("read",{id:docId,session:result.session,index,part},undefined,signal);
+          chunks.push(block.data);
         }
-
-        setDecryptedFiles(decryptedResults);
-      } catch (err: any) {
-        console.error("Reassembly Error: ", err);
-        setError("Security check failed: Document segments are corrupted or missing.");
-      } finally {
-        setLoading(false);
+        const decryptedUrl=await decryptFile(chunks.join(""),file.keyString,file.ivString,file.type);
+        if(signal.aborted){URL.revokeObjectURL(decryptedUrl);return}
+        urls.current.push(decryptedUrl);
+        files.push({name:file.name,type:file.type,decryptedUrl});
       }
-    };
-
-    fetchAndDecryptAll();
-  }, [authorized, docData, docId]);
+      if(signal.aborted)return;
+      if(!await verifyViewing())return;
+      setDocData({printCount:result.printCount,printLimit:result.printLimit,blurEnabled:result.blurEnabled});
+      setDecryptedFiles(files);setPinRequired(false);setAuthorized(true);
+      setPrintStatusMessage("Opening "+result.printCount+" of "+result.printLimit+" used. Printing or ending the session closes this viewer.");
+      setShowTermsModal(true);
+    }catch(error){
+      if(signal.aborted)return;
+      if(session.current){release();setError("Unable to open the encrypted files. Ask the sender for a fresh link.")}
+      else if(error instanceof PinRetryError){
+        setPinError(error.message);
+        setRetryAt(Date.now()+error.seconds*1000);
+        setWaitSeconds(error.seconds);
+      }
+      else setPinError(error instanceof Error?error.message:"Unable to verify access.");
+      controller.current=null;
+    }finally{
+      setPinInput("");setLoading(false);
+    }
+  };
 
   // 5. Render Decrypted Files to Canvases
   useEffect(() => {
     if (decryptedFiles.length === 0) return;
 
+    let disposed=false;
+    let cancelRender:(()=>void)|undefined;
     const renderAllDocuments = async () => {
       let lastEnteredPassword = "";
 
       for (let index = 0; index < decryptedFiles.length; index++) {
+        if(disposed)return;
         const file = decryptedFiles[index];
         if (!file.decryptedUrl) continue;
 
@@ -293,13 +238,17 @@ function SecurePrintPageContent() {
             if (!pdfjsLib) {
               await new Promise((resolve) => setTimeout(resolve, 500));
             }
+            if(disposed)return;
             const activePdfJs = (window as any).pdfjsLib || pdfjsLib;
 
             const loadingTask = activePdfJs.getDocument({
               url: file.decryptedUrl,
+              isEvalSupported: false,
               password: lastEnteredPassword || undefined
             });
+            cancelRender=()=>{void loadingTask.destroy().catch(()=>{})};
             loadingTask.onPassword = (updatePassword: any, reason: number) => {
+              if(disposed)return;
               const enteredPassword = prompt(
                 reason === 1
                   ? `"${file.name}" is password-protected. Please enter the password to view:`
@@ -309,15 +258,18 @@ function SecurePrintPageContent() {
                 lastEnteredPassword = enteredPassword;
                 updatePassword(enteredPassword);
               } else {
-                updatePassword("");
+                cancelRender?.();
+                cancelRender=undefined;
               }
             };
             const pdf = await loadingTask.promise;
+            if(disposed)return;
 
             setPdfPageCounts((prev) => ({ ...prev, [index]: pdf.numPages }));
 
             // 1. Render Secure Page 1 Thumbnail Canvas
             const page1 = await pdf.getPage(1);
+            if(disposed)return;
             const thumbCanvas = document.getElementById(`thumb-canvas-${index}`) as HTMLCanvasElement;
             if (thumbCanvas) {
               const thumbCtx = thumbCanvas.getContext("2d");
@@ -333,14 +285,16 @@ function SecurePrintPageContent() {
             // 2. Render each print page canvas
             for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
               const page = await pdf.getPage(pageNum);
+              if(disposed)return;
               const canvasId = `canvas-${index}-${pageNum - 1}`;
               
               let canvas = document.getElementById(canvasId) as HTMLCanvasElement;
-              while (!canvas) {
+              while (!canvas && !disposed) {
                 await new Promise((resolve) => setTimeout(resolve, 50));
                 canvas = document.getElementById(canvasId) as HTMLCanvasElement;
               }
 
+              if(disposed)return;
               const ctx = canvas.getContext("2d");
               if (!ctx) continue;
 
@@ -350,8 +304,11 @@ function SecurePrintPageContent() {
 
               await page.render({ canvasContext: ctx, viewport: viewport }).promise;
             }
-          } catch (pdfErr) {
-            console.error("PDF rendering failed: ", pdfErr);
+          } catch {
+            if(!disposed)setPrintStatusMessage("A PDF could not be displayed.");
+          } finally {
+            cancelRender?.();
+            cancelRender=undefined;
           }
         } 
         // --- CASE B: IMAGE FILE RENDERING ---
@@ -360,9 +317,16 @@ function SecurePrintPageContent() {
           const thumbCanvas = document.getElementById(`thumb-canvas-${index}`) as HTMLCanvasElement;
 
           const img = new Image();
-          img.src = file.decryptedUrl;
           await new Promise<void>((resolve) => {
+            cancelRender=()=>{
+              img.onload=null;
+              img.onerror=null;
+              img.removeAttribute("src");
+              resolve();
+            };
+            img.onerror=()=>resolve();
             img.onload = () => {
+              if(disposed){resolve();return}
               if (canvas) {
                 canvas.width = img.width;
                 canvas.height = img.height;
@@ -379,12 +343,15 @@ function SecurePrintPageContent() {
               }
               resolve();
             };
+            img.src=file.decryptedUrl!;
           });
+          cancelRender=undefined;
         }
       }
     };
 
-    renderAllDocuments();
+    void renderAllDocuments();
+    return ()=>{disposed=true;cancelRender?.()};
   }, [decryptedFiles]);
 
   // 6. Window Blur Protection (Tab focus shield)
@@ -411,14 +378,15 @@ function SecurePrintPageContent() {
 
     window.addEventListener("blur", handleBlur);
     window.addEventListener("focus", handleFocus);
-    document.addEventListener("visibilitychange", handleBlur);
+    const visibility=()=>document.hidden?handleBlur():handleFocus();
+    document.addEventListener("visibilitychange", visibility);
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("contextmenu", handleContextMenu);
 
     return () => {
       window.removeEventListener("blur", handleBlur);
       window.removeEventListener("focus", handleFocus);
-      document.removeEventListener("visibilitychange", handleBlur);
+      document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("contextmenu", handleContextMenu);
     };
@@ -428,7 +396,8 @@ function SecurePrintPageContent() {
   const [isPrintSetupOpen, setIsPrintSetupOpen] = useState(false);
   const [pendingSingleIndex, setPendingSingleIndex] = useState<number | null>(null);
 
-  const triggerPrintModal = (singleIndex: number | null = null) => {
+  const triggerPrintModal = async (singleIndex: number | null = null) => {
+    if(!await verifyViewing())return;
     if (!extensionInstalled) {
       // Direct browser print without showing modal when extension is not installed
       if (singleIndex !== null) {
@@ -445,6 +414,7 @@ function SecurePrintPageContent() {
 
   const executePrintWithSettings = async (settings: PrintSettings) => {
     setIsPrintSetupOpen(false);
+    if(!await verifyViewing())return;
 
     // 1. Inject dynamic CSS print settings rule into document
     const oldStyle = document.getElementById("safelyprint-dynamic-page-style");
@@ -492,6 +462,7 @@ function SecurePrintPageContent() {
           try {
             const base64 = await blobUrlToBase64(file.decryptedUrl);
             const ext = file.name.split(".").pop()?.toLowerCase() || "pdf";
+            if(!await verifyViewing()){setPrinting(false);return}
             await printBase64(base64, ext, {
               printerName: settings.targetPrinter,
               paperSize: settings.paperSize,
@@ -514,14 +485,7 @@ function SecurePrintPageContent() {
             : `${sentCount} documents printed successfully via Extension.`
         );
 
-        // Record print attempt
-        const newCount = (docData.printCount || 0) + 1;
-        const docRef = doc(db, "documents", docId);
-        await updateDoc(docRef, { printCount: newCount });
-
-        if (newCount >= docData.printLimit) {
-          await destroyDocumentData();
-        }
+        destroyDocumentData();
       } else {
         setPrintStatusMessage("Failed to print: Extension transmission error.");
       }
@@ -566,20 +530,14 @@ function SecurePrintPageContent() {
           if (file.decryptedUrl) {
             const base64 = await blobUrlToBase64(file.decryptedUrl);
             const ext = file.name.split(".").pop()?.toLowerCase() || "pdf";
+            if(!await verifyViewing()){setPrinting(false);return}
             await printBase64(base64, ext);
           }
         }
         setPrinting(false);
         setPrintStatusMessage("Entire package printed successfully via Extension.");
 
-        // Record print attempt
-        const newCount = (docData.printCount || 0) + 1;
-        const docRef = doc(db, "documents", docId);
-        await updateDoc(docRef, { printCount: newCount });
-
-        if (newCount >= docData.printLimit) {
-          await destroyDocumentData();
-        }
+        destroyDocumentData();
         return;
       } catch (err) {
         console.error("Extension print error:", err);
@@ -590,15 +548,15 @@ function SecurePrintPageContent() {
     const afterPrint = async () => {
       window.removeEventListener("afterprint", afterPrint);
       setPrinting(false);
-      setPrintStatusMessage("Entire package sent to printer queue successfully.");
+      // Browsers also fire afterprint when the print dialog is cancelled.
 
-      if (docData.printCount >= docData.printLimit) {
-        await destroyDocumentData();
-      }
+      destroyDocumentData();
     };
 
-    window.addEventListener("afterprint", afterPrint);
-    window.print();
+    if(!session.current||!controller.current)return;
+    if(performance.now()>=endsAt.current){destroyDocumentData();return}
+    window.addEventListener("afterprint",afterPrint,{once:true,signal:controller.current.signal});
+    try{window.print()}catch{destroyDocumentData()}
   };
 
   // 8. Print Trigger Action: Print Single Document
@@ -612,6 +570,7 @@ function SecurePrintPageContent() {
         setPrintStatusMessage(`Sending "${file.name}" to printer via SafelyPrint Extension...`);
         const base64 = await blobUrlToBase64(file.decryptedUrl!);
         const ext = file.name.split(".").pop()?.toLowerCase() || "pdf";
+        if(!await verifyViewing()){setPrinting(false);return}
         const success = await printBase64(base64, ext);
 
         setActivePrintIndex(null);
@@ -619,13 +578,7 @@ function SecurePrintPageContent() {
 
         if (success) {
           setPrintStatusMessage(`File "${file.name}" printed successfully via Extension.`);
-          const newCount = (docData.printCount || 0) + 1;
-          const docRef = doc(db, "documents", docId);
-          await updateDoc(docRef, { printCount: newCount });
-
-          if (newCount >= docData.printLimit) {
-            await destroyDocumentData();
-          }
+          destroyDocumentData();
         } else {
           setPrintStatusMessage(`Failed to print "${file.name}": Extension error.`);
         }
@@ -640,21 +593,22 @@ function SecurePrintPageContent() {
       window.removeEventListener("afterprint", afterPrintSingle);
       setActivePrintIndex(null);
       setPrinting(false);
-      setPrintStatusMessage(`File "${decryptedFiles[index].name}" printed successfully.`);
+      // Closing the dialog ends the session even if the job was cancelled.
 
-      if (docData.printCount >= docData.printLimit) {
-        await destroyDocumentData();
-      }
+      destroyDocumentData();
     };
 
-    window.addEventListener("afterprint", afterPrintSingle);
-    
+    if(!session.current||!controller.current)return;
+    const signal=controller.current.signal;
+    window.addEventListener("afterprint",afterPrintSingle,{once:true,signal});
     setTimeout(() => {
-      window.print();
+      if(signal.aborted || !session.current)return;
+      if(performance.now()>=endsAt.current){destroyDocumentData();return}
+      try{window.print()}catch{destroyDocumentData()}
     }, 80);
   };
   const handleTermsAccept = () => {
-    sessionStorage.setItem(`safelyprint_terms_${docId}`, "true");
+
     setShowTermsModal(false);
   };
   if (loading) {
@@ -700,11 +654,11 @@ function SecurePrintPageContent() {
               </svg>
             </div>
             <h2 className="text-2xl font-bold text-white">Enter Document PIN</h2>
-            <p className="text-xs text-zinc-400 font-medium">Ask the sender for the security PIN to access the files.</p>
+            <p className="text-xs text-zinc-400 font-medium">Use the six-digit PIN from the sender. Opening uses one session. Five incorrect attempts lock this link.</p>
           </div>
 
           {pinError && (
-            <div className="p-3 text-xs bg-red-955/20 border border-red-800 text-red-400 rounded-lg text-center">
+            <div role="alert" className="p-3 text-xs bg-red-955/20 border border-red-800 text-red-400 rounded-lg text-center">
               {pinError}
             </div>
           )}
@@ -712,17 +666,17 @@ function SecurePrintPageContent() {
           <form onSubmit={handlePinSubmit} className="space-y-4">
             <input
               type="password"
-              maxLength={6}
+              required inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" maxLength={6}
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
               placeholder="••••••"
               className="w-full text-center text-xl tracking-widest py-3 border border-zinc-800 bg-zinc-950 text-white rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all"
             />
             <button
-              type="submit"
-              className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-lg transition-all cursor-pointer"
+              type="submit" disabled={waitSeconds>0}
+              className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-lg transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
             >
-              Access Documents
+              {waitSeconds>0 ? "Try again in "+waitSeconds+"s" : "Access Documents"}
             </button>
           </form>
         </div>
@@ -748,7 +702,7 @@ function SecurePrintPageContent() {
               <h3 className="text-xl font-black text-white">Security & Compliance Agreement</h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
                 This document package is protected by <span className="text-blue-500 font-bold">SafelyPrint</span>. 
-                Downloading, screenshotting, or saving these files locally is strictly prohibited and monitored.
+                Only print with permission. Do not save or photograph the files. The browser cannot prevent copies.
               </p>
             </div>
             <div className="bg-zinc-950/40 p-4 rounded-xl border border-zinc-800/60 text-left space-y-3">
@@ -804,7 +758,7 @@ function SecurePrintPageContent() {
             onClick={() => destroyDocumentData()}
             className="flex items-center gap-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-550/25 px-4 py-2 rounded-xl text-xs font-semibold active:scale-95 transition-all cursor-pointer"
           >
-            🔒 Finish & Lock Link
+            🔒 End session
           </button>
         </div>
       </header>
@@ -827,12 +781,12 @@ function SecurePrintPageContent() {
                   <div>
                     <span className="font-bold text-white text-sm block">SafelyPrint Chrome Extension Connected</span>
                     <span className="text-emerald-400/90 text-[11px]">
-                      Direct hardware printing enabled. Digital downloads and "Save as PDF" are 100% blocked.
+                      Direct printing is available. The printer and its computer can retain copies.
                     </span>
                   </div>
                 </div>
                 <span className="px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-xl font-bold text-[10px]">
-                  🛡️ 100% Hardware Encrypted
+                  🛡️ Extension connected
                 </span>
               </div>
             ) : (
@@ -844,13 +798,13 @@ function SecurePrintPageContent() {
                     </div>
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-white text-sm">Make Your Document 100% Digitally Secure</span>
+                        <span className="font-bold text-white text-sm">Print with the optional extension</span>
                         <span className="bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[9px] font-black uppercase px-2 py-0.5 rounded-md">
                           Recommended for Print Shops
                         </span>
                       </div>
                       <p className="text-zinc-300 text-xs leading-relaxed max-w-2xl">
-                        To make your document 100% digitally secure, eliminate file download leaks, and block "Save as PDF" options, please <strong className="text-white">install the SafelyPrint Chrome Extension</strong> or ask your print shop to add it.
+                        Use a trusted print shop. The optional SafelyPrint extension sends files to the local print helper.
                       </p>
                     </div>
                   </div>
@@ -876,11 +830,11 @@ function SecurePrintPageContent() {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-emerald-400">✓</span>
-                    <span>Blocks "Save as PDF" Leaks</span>
+                    <span>Printer selection</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-emerald-400">✓</span>
-                    <span>Zero Digital Downloads</span>
+                    <span>Direct print option</span>
                   </div>
                 </div>
               </div>
@@ -894,10 +848,10 @@ function SecurePrintPageContent() {
                     Secure Attempt Tracker
                   </span>
                   <p className="text-zinc-300 font-medium">
-                    Currently using attempt <span className="text-white font-bold">{docData.printCount}</span> of <span className="text-white font-bold">{docData.printLimit}</span>.
+                    Current opening <span className="text-white font-bold">{docData.printCount}</span> of <span className="text-white font-bold">{docData.printLimit}</span>.
                   </p>
                   <p className="text-[10px] text-zinc-500">
-                    You can print individual files freely while this tab is open.
+                    {expiresAt&&<>Expires {new Date(expiresAt).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"long"})}</>}
                   </p>
                 </div>
                 <div className="text-right bg-zinc-950/50 px-3.5 py-2 rounded-xl border border-zinc-800/40">
@@ -1116,13 +1070,14 @@ function SecurePrintPageContent() {
 }
 
 export default function SecurePrintPage() {
+  const route=useParams();
   return (
     <Suspense fallback={
       <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950">
         <div className="animate-spin h-8 w-8 text-blue-500" />
       </div>
     }>
-      <SecurePrintPageContent />
+      <SecurePrintPageContent key={String(route.id)} />
     </Suspense>
   );
 }

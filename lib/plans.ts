@@ -1,6 +1,5 @@
-// Shared website and app keep the original Firestore flow until both clients migrate.
-export const useServerPlans = process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "true" ||
-  process.env.NEXT_PUBLIC_SERVER_PLANS === "true";
+// Website publishing always requires the authenticated quota service.
+export const useServerPlans = true;
 
 export const plans = {
   free: { name: "Free", price: 0, files: 5, links: 3, days: 0 },
@@ -14,10 +13,17 @@ export const plans = {
 export type Plan = keyof typeof plans;
 export const passes = ["day","three","week"] as const;
 export const monthly = ["basic","platinum","gold"] as const;
+export type PaidPlan = Exclude<Plan,"free">;
 export type Membership = typeof monthly[number];
 export const annualMonthsCharged = 8;
 export const annualPrice = (plan: Membership) => plans[plan].price * annualMonthsCharged;
-export type Access = { plan?: Plan; start?: number; end?: number; period?: string; used?: number; bonus?: number };
+export type Limits={files:number;links:number};
+export type PlanLimits=Partial<Record<Plan,Limits>>;
+export function limitsFor(plan:Plan,custom?:PlanLimits):Limits{
+  const {files,links}=custom?.[plan]??plans[plan];
+  return {files,links};
+}
+export type Access = { grantedLimits?:Limits; plan?: Plan; start?: number; end?: number; period?: string; used?: number; bonus?: number };
 export const DAY = 86400000;
 const offset = 330 * 60000; // Billing calendar uses India Standard Time.
 export function addMonths(start: number, count: number) {
@@ -28,9 +34,19 @@ export function addMonths(start: number, count: number) {
   d.setUTCDate(Math.min(original,last));
   return d.getTime()-offset;
 }
-export function allowance(data: Access, now: number) {
+export function validGrant(plan:unknown, months:unknown):plan is PaidPlan {
+  if(typeof plan!=="string" || plan==="free" || !Object.hasOwn(plans,plan))return false;
+  return plans[plan as Plan].days ? months===0 : months===1 || months===12;
+}
+export function grantTerms(plan:PaidPlan,months:number,start:number,limits?:PlanLimits){
+  if(!validGrant(plan,months))throw Error("Invalid membership duration.");
+  const days=plans[plan].days;
+  return {plan,grantedLimits:limitsFor(plan,limits),start,end:days?start+days*DAY:addMonths(start,months),used:0};
+}
+export function allowance(data: Access, now: number, custom?:PlanLimits) {
   const start = data.start ?? 0;
-  const end = data.end ?? 0;
+  const duration=data.plan && Object.hasOwn(plans,data.plan)?plans[data.plan].days:0;
+  const end = duration ? Math.min(data.end??0,start+duration*DAY) : data.end??0;
   const plan = data.plan && Object.hasOwn(plans,data.plan) && start <= now && now < end ? data.plan : "free";
   let since = start;
   let reset = end;
@@ -46,7 +62,8 @@ export function allowance(data: Access, now: number) {
   }
   const period = plan+"-"+since;
   const used = data.period === period ? data.used ?? 0 : 0;
-  const remaining = Math.max(0,plans[plan].links-used);
+  const limits=plan==="free"?limitsFor(plan,custom):data.grantedLimits??limitsFor(plan);
+  const remaining = Math.max(0,limits.links-used);
   const bonus = data.bonus ?? 0;
-  return { plan, period, used, remaining, bonus, available: remaining+bonus, reset, files: plans[plan].files };
+  return { plan, endsAt:plan==="free"?null:end, annual:plan!=="free" && !duration && end-start>330*DAY, period, used, remaining, bonus, available: remaining+bonus, reset, files: limits.files, links:limits.links };
 }

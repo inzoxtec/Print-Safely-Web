@@ -1,10 +1,11 @@
 // app/signup/page.tsx
 "use client";
 
+import {loginDestination} from "@/lib/login-destination";
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification } from "firebase/auth";
 import { doc, setDoc, getDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
@@ -47,7 +48,7 @@ function SignupContent() {
 
   const rawRedirectTo = searchParams.get("redirectTo") || "/dashboard";
   const reason = searchParams.get("reason");
-  const redirectTo = rawRedirectTo.startsWith("/") && !rawRedirectTo.startsWith("//") ? rawRedirectTo : "/dashboard";
+  const redirectTo = loginDestination(rawRedirectTo,"/dashboard");
   const isForwardedDoc = redirectTo === "/upload" || reason === "forwarded_file";
 
   // Handle registration for LOGGED-IN customer upgrading to a Print Shop
@@ -75,8 +76,6 @@ function SignupContent() {
       await setDoc(shopRef, {
         id: uid,
         ownerId: uid,
-        ownerName: ownerName,
-        ownerEmail: user.email || "",
         shopName: effectiveShopName,
         slug: generateShopSlug(effectiveShopName, effectiveCity),
         address: address || "",
@@ -86,14 +85,12 @@ function SignupContent() {
         phone: "",
         operatingHours: "Mon-Sat: 9:00 AM - 7:00 PM",
         services: ["Black & White Printout", "Color Printout", "Document Scanning", "Lamination"],
-        isSponsored: false,
         updatedAt: new Date().toISOString(),
       }, { merge: true });
 
       router.push("/shop/dashboard");
-    } catch (err: any) {
-      console.error("Shop registration error:", err);
-      setError(err.message || "Failed to register print shop.");
+    } catch {
+      setError("Unable to save your shop. Check your details and try again.");
     } finally {
       setLoading(false);
     }
@@ -109,16 +106,18 @@ function SignupContent() {
       return;
     }
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters long.");
+    if (password.length < 12) {
+      setError("Password must be at least 12 characters long.");
       return;
     }
 
     setLoading(true);
 
     try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
       const uid = userCredential.user.uid;
+      // A delivery failure should not strand an already-created account.
+      await sendEmailVerification(userCredential.user).catch(()=>undefined);
 
       await updateProfile(userCredential.user, {
         displayName: name,
@@ -129,7 +128,7 @@ function SignupContent() {
       await setDoc(userRef, {
         uid,
         name,
-        email,
+        email: userCredential.user.email,
         role: accountType,
         createdAt: new Date().toISOString(),
       }, { merge: true });
@@ -141,8 +140,6 @@ function SignupContent() {
         await setDoc(shopRef, {
           id: uid,
           ownerId: uid,
-          ownerName: name,
-          ownerEmail: email,
           shopName: effectiveShopName,
           slug: generateShopSlug(effectiveShopName, effectiveCity),
           address: address || "",
@@ -152,15 +149,14 @@ function SignupContent() {
           phone: "",
           operatingHours: "Mon-Sat: 9:00 AM - 7:00 PM",
           services: ["Black & White Printout", "Color Printout", "Document Scanning", "Lamination"],
-          isSponsored: false,
           createdAt: new Date().toISOString(),
         });
         router.push("/shop/dashboard");
       } else {
         router.push(redirectTo);
       }
-    } catch (err: any) {
-      setError(err.message || "Failed to create an account.");
+    } catch {
+      setError("Unable to complete registration. Try signing in or resetting your password.");
     } finally {
       setLoading(false);
     }
@@ -174,7 +170,7 @@ function SignupContent() {
       router.push(redirectTo);
     } catch (err: any) {
       if (err.code !== "auth/popup-closed-by-user") {
-        setError(err.message || "Failed to sign up with Google.");
+        setError("Google sign-in could not finish. Please try again.");
       }
     } finally {
       setGoogleLoading(false);
@@ -555,7 +551,7 @@ function SignupContent() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Min. 6 characters"
+              placeholder="Min. 12 characters"
               className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white placeholder-zinc-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all duration-200 text-xs md:text-sm"
             />
           </div>

@@ -11,13 +11,15 @@ import {
   GoogleAuthProvider,
   signInWithPopup
 } from "firebase/auth";
-import { doc, onSnapshot } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import {discardForward,scheduleRemoval} from "@/lib/forward-file";
+import {membership} from "@/lib/membership";
+import { auth } from "@/lib/firebase";
 
-import { useServerPlans, allowance, type Access } from "@/lib/plans";
+import { allowance } from "@/lib/plans";
 
 interface AuthContextType {
   usage: ReturnType<typeof allowance>;
+  planUnavailable:boolean;
   user: User | null;
   isPremium: boolean;
   loading: boolean;
@@ -31,48 +33,62 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [access,setAccess] = useState<Access>({});
-  const [now,setNow] = useState(Date.now);
-  const [loading,setLoading] = useState(true);
-  const usage = allowance(access,now);
-  const [legacyPremium,setLegacyPremium]=useState(false);
-  const isPremium = useServerPlans ? usage.plan !== "free" : legacyPremium;
-
-  useEffect(() => {
-    const timer = setTimeout(()=>setNow(Date.now()),Math.max(1,Math.min(usage.reset-Date.now()+5,2147483647)));
-    return ()=>clearTimeout(timer);
-  },[usage.reset,now]);
+  const [usage,setUsage]=useState(()=>allowance({},Date.now()));
+  const [planUnavailable,setPlanUnavailable]=useState(false);
+  const [loading,setLoading]=useState(true);
+  const isPremium=!planUnavailable && usage.plan!=="free";
 
   useEffect(()=>{
-    let stop: (()=>void) | undefined;
-    const unsubscribe = onAuthStateChanged(auth,currentUser=>{
-      stop?.();
-      setUser(currentUser);
-      setAccess({});
-      setLegacyPremium(false);
-      setLoading(!!currentUser);
-      if (!currentUser) return;
-      stop = onSnapshot(doc(db,useServerPlans ? "memberships" : "users",currentUser.uid),snap=>{
-        setNow(Date.now());
-        const data=snap.data() ?? {};
-        if (useServerPlans) setAccess(data);
-        else setLegacyPremium(Boolean(data.isPremium || ["premium","starter","pro","advanced"].includes(data.plan)));
-        setLoading(false);
-      },()=>setLoading(false));
+    let sequence=0;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    let signedIn:User|null=null;
+    async function refresh(){
+      const current=signedIn;
+      const request=++sequence;
+      clearTimeout(timer);
+      if(!current)return;
+      try{
+        const result=await membership(current,"status");
+        if(request!==sequence)return;
+        if(!result.usage)throw Error("Plan unavailable");
+        setUsage(result.usage);setPlanUnavailable(false);
+        timer=setTimeout(refresh,Math.max(5000,Math.min(result.usage.reset-Date.now()+500,2147483647)));
+      }catch{
+        if(request!==sequence)return;
+        setPlanUnavailable(true);
+        timer=setTimeout(refresh,60000);
+      }finally{
+        if(request===sequence)setLoading(false);
+      }
+    }
+    const unsubscribe=onAuthStateChanged(auth,current=>{
+      signedIn=current;
+      setUser(current);
+      setUsage(allowance({},Date.now()));
+      setPlanUnavailable(false);
+      setLoading(!!current);
+      void refresh();
     });
-    return ()=>{stop?.();unsubscribe()};
+    window.addEventListener("focus",refresh);
+    window.addEventListener("membership-changed",refresh);
+    return ()=>{
+      ++sequence;
+      clearTimeout(timer);
+      unsubscribe();
+      window.removeEventListener("focus",refresh);
+      window.removeEventListener("membership-changed",refresh);
+    };
   },[]);
 
+  useEffect(()=>scheduleRemoval(),[]);
+
   const logout = async () => {
-    await signOut(auth);
+    try { discardForward(); } finally { await signOut(auth); }
   };
 
   const sendResetEmail = async (email: string) => {
-    const actionCodeSettings = {
-      url: `${window.location.origin}/reset-password`,
-      handleCodeInApp: true,
-    };
-    await sendPasswordResetEmail(auth, email, actionCodeSettings);
+    // Firebase handles the email action. A continue URL is not a reset code.
+    await sendPasswordResetEmail(auth, email.trim());
   };
 
   const resetPasswordConfirm = async (code: string, newPassword: string) => {
@@ -91,6 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       isPremium,
       usage,
+      planUnavailable,
       loading, 
       logout, 
       sendResetEmail, 

@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import ProBadge from "@/app/components/ProBadge";
 import Link from "next/link";
 
 interface HeaderProps {
@@ -41,8 +42,8 @@ export default function Header({ title, onMenuClick }: HeaderProps) {
   };
 
   return (
-    <header className="h-16 border-b border-zinc-200 dark:border-zinc-900 bg-white dark:bg-zinc-900/45 backdrop-blur-md px-4 md:px-8 flex items-center justify-between flex-shrink-0 transition-colors duration-300">
-      <div className="flex items-center gap-3">
+    <header className="sticky top-0 z-10 h-[72px] border-b border-zinc-200 dark:border-zinc-900 bg-white dark:bg-zinc-900/45 backdrop-blur-md px-4 md:px-8 flex items-center justify-between flex-shrink-0 transition-colors duration-300">
+      <div className="flex min-w-0 items-center gap-2">
         {/* Mobile menu trigger */}
         <button
           onClick={onMenuClick}
@@ -52,12 +53,14 @@ export default function Header({ title, onMenuClick }: HeaderProps) {
           <i className="ri-menu-line text-lg"></i>
         </button>
 
-        <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-          {title}
+        <h2 className="hidden sm:flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-zinc-200">
+          <span className="hidden lg:inline font-normal text-slate-500 dark:text-zinc-400">Workspace</span><i className="ri-arrow-right-s-line hidden lg:inline text-slate-400"/>{title}
         </h2>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-4">
+        <Link href="/pricing" className="text-sm font-semibold hover:text-blue-600">Pricing</Link>
+        <ProBadge/>
         {/* Light/Dark Toggle Button */}
         {mounted && (
           <button
@@ -77,7 +80,7 @@ export default function Header({ title, onMenuClick }: HeaderProps) {
           href="/upload"
           className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-md transition-all cursor-pointer whitespace-nowrap"
         >
-          + Create Link
+          <i className="ri-add-line"/> Create link
         </Link>
       </div>
     </header>
